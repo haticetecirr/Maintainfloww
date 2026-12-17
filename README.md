@@ -28,6 +28,34 @@ docker compose up --build
 | Backend  | http://localhost:8080/api    |
 | Database | localhost:5432 (maintainflow / maintainflow) |
 
+### Demo accounts
+
+When the users table is empty, the backend creates 38 demo users (turn off with
+`APP_SEED_ENABLED=false`). All demo accounts use the password **`Demo1234`**.
+
+| Role                         | Usernames                  |
+|------------------------------|----------------------------|
+| Supervisor (Bakım sorumlusu) | `supervisor1`, `supervisor2` |
+| Technician (Teknisyen)       | `tech1`–`tech3` mechanical, `tech4`–`tech6` electrical |
+| Operator (Operatör)          | `operator1` … `operator30` |
+
+## Running the tests
+
+```bash
+cd backend && mvn verify      # unit + integration tests (Docker must be running: PostgreSQL via Testcontainers)
+cd frontend && npm test       # React component tests (Vitest + Testing Library)
+```
+
+## Configuration
+
+| Variable               | Default                                   | Purpose |
+|------------------------|-------------------------------------------|---------|
+| `DB_URL`               | `jdbc:postgresql://localhost:5432/maintainflow` | Database connection |
+| `DB_USERNAME`, `DB_PASSWORD` | `maintainflow`                      | Database user |
+| `JWT_SECRET`           | development value                         | HS256 signing key, at least 32 characters. **Change it outside development.** |
+| `APP_SEED_ENABLED`     | `true`                                    | Create demo users on an empty database |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Frontend origins allowed during development |
+
 ## Local development (without Docker for the apps)
 
 ```bash
@@ -49,6 +77,7 @@ npm run dev                   # http://localhost:5173, /api is proxied to :8080
 ```
 backend/    Spring Boot REST API (package com.maintainflow, feature-first packages)
 frontend/   React single-page application
+docs/       Test report and AI usage log
 docker-compose.yml
 ```
 
@@ -81,3 +110,76 @@ git push origin feature/<your-branch>
 Module 1 provides the shared base (project skeleton, security, error handling and the
 `User`, `Equipment` and `WorkOrder` entities). Merge `main` into your branch after
 module 1's pull request is merged.
+
+## Module 1 – Users, login and infrastructure (Hatice)
+
+**Requirements:** UC-1, UC-2, FR-1, FR-2, FR-14 (technician list), NFR-1 to NFR-4, NFR-9, NFR-11, NFR-14, NFR-16.
+
+### Backend
+
+| Package | Classes | Purpose |
+|---------|---------|---------|
+| `config` | `SecurityConfig`, `WebConfig`, `DemoDataSeeder` | Security filter chain, BCrypt, CORS, demo users |
+| `security` | `JwtService`, `JwtAuthFilter`, `CurrentUser`, `AuthenticatedUser`, `RestAuthErrorHandler` | JWT (HS256, 8 h), per-request user check, JSON 401/403 |
+| `common` | `GlobalExceptionHandler`, `ErrorResponse`, `ErrorCode`, `exception/*` | One JSON error format for the whole API (SDD 2.7) |
+| `auth` | `AuthController`, `AuthService`, `dto/*` | `POST /api/auth/login` |
+| `user` | `User`, `Role`, `Specialty`, `UserRepository`, `UserService`, `UserController`, `dto/*` | User management |
+| `equipment`, `workorder` | `Equipment`, `WorkOrder`, `FaultWorkOrder`, `PlannedWorkOrder`, `PartUsage`, `Comment`, enums, repositories | Shared entities used by modules 2–5 |
+
+**Endpoints**
+
+| Method and path | Roles | Purpose |
+|-----------------|-------|---------|
+| `POST /api/auth/login` | Public | Returns `{ token, expiresAt, user }` |
+| `GET /api/users` | Supervisor | List all users |
+| `POST /api/users` | Supervisor | Create a user (`username`, `password`, `fullName`, `role`, `specialty`) |
+| `PUT /api/users/{uid}` | Supervisor | Edit name, role and specialty |
+| `PATCH /api/users/{uid}/deactivate` | Supervisor | Deactivate (never delete) |
+| `PUT /api/users/{uid}/password` | Supervisor | Set or reset a password (`newPassword`) |
+| `GET /api/users/technicians` | Supervisor | Active technicians with specialty and open work order count |
+
+**Rules**
+
+- Passwords are stored only as BCrypt hashes and are never returned (NFR-1).
+- Usernames are unique and case-insensitive (stored in lower case).
+- Technicians must have a specialty; other roles never have one.
+- A deactivated user cannot log in, and an existing token stops working at once,
+  because `JwtAuthFilter` loads the user and checks the active flag on every request.
+- A supervisor cannot deactivate their own account or change their own role.
+- A technician with open work orders cannot be deactivated or moved to another role
+  until the work is reassigned.
+- Wrong username, wrong password and deactivated account all return the same 401 message.
+
+**Error format** (every error of every module):
+
+```json
+{ "status": 400, "code": "VALIDATION_ERROR", "message": "One or more fields are invalid",
+  "fieldErrors": [ { "field": "username", "code": "Duplicate", "message": "Username is already taken" } ] }
+```
+
+### Frontend
+
+| Path | Purpose |
+|------|---------|
+| `src/api/client.js` | Axios instance: adds the JWT, sends the user to Login on 401 |
+| `src/api/errors.js` | Turns error codes and field errors into Turkish texts |
+| `src/auth/` | `AuthContext` (current user and role), `RequireAuth` route guard, session storage |
+| `src/i18n/tr.js` | All Turkish texts and error messages (NFR-9) |
+| `src/components/` | `Layout` with role-based menu (`menu.js`), `Modal`, `ConfirmDialog`, `Badge`, `FormField`, `Alert` |
+| `src/pages/LoginPage.jsx` | Login screen |
+| `src/pages/users/` | User management page with create/edit, password and deactivate dialogs |
+| `src/utils/format.js` | `dd.MM.yyyy HH:mm` date formatting |
+
+### How other modules use this module
+
+- **Current user in a service:** inject `CurrentUser` and call `currentUser.get()` (entity) or
+  `currentUser.id()`, `currentUser.hasRole(Role.TECHNICIAN)`.
+- **Role check on an endpoint:** `@PreAuthorize("hasRole('SUPERVISOR')")` or
+  `@PreAuthorize("hasAnyRole('TECHNICIAN','SUPERVISOR')")`.
+- **Errors:** throw `NotFoundException`, `ValidationException`, `ForbiddenException`,
+  `InvalidTransitionException`, `ConcurrentModificationException`, `PmConflictException` or
+  `InvalidFileException`; `GlobalExceptionHandler` builds the response.
+- **Integration tests:** extend `support/IntegrationTest`; use `createUser(Role.X)` and
+  `bearer(user)` for the `Authorization` header.
+- **Frontend:** call the API through `src/api/client.js`, show errors with `errorMessage(err)`,
+  add new texts to `tr.js`, and replace your `ComingSoonPage` route in `App.jsx`.
