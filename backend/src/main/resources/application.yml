@@ -1,0 +1,19 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: maintainflow
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/maintainflow}
+    username: ${DB_USERNAME:maintainflow}
+    password: ${DB_PASSWORD:maintainflow}
+  jpa:
+    # The schema is generated from the JPA entities (SDD Section 4).
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
