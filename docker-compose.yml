@@ -1,0 +1,48 @@
+# Starts the whole system with one command (NFR-16):
+#   docker compose up --build
+# Frontend: http://localhost:3000   Backend API: http://localhost:8080/api
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${DB_NAME:-maintainflow}
+      POSTGRES_USER: ${DB_USERNAME:-maintainflow}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-maintainflow}
+      TZ: Europe/Istanbul
+    ports:
+      - "5432:5432"
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-maintainflow} -d ${DB_NAME:-maintainflow}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      DB_URL: jdbc:postgresql://db:5432/${DB_NAME:-maintainflow}
+      DB_USERNAME: ${DB_USERNAME:-maintainflow}
+      DB_PASSWORD: ${DB_PASSWORD:-maintainflow}
+      JWT_SECRET: ${JWT_SECRET:-change-this-development-secret-to-a-long-random-value}
+      APP_SEED_ENABLED: ${APP_SEED_ENABLED:-true}
+      PHOTO_DIR: /data/photos
+    ports:
+      - "8080:8080"
+    volumes:
+      - photos:/data/photos
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+
+volumes:
+  db-data:
+  photos:
