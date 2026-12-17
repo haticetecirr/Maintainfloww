@@ -1,8 +1,63 @@
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { AuthProvider } from './auth/AuthContext';
+import RequireAuth from './auth/RequireAuth';
+import Layout from './components/Layout';
+import { tr } from './i18n/tr';
+import ComingSoonPage from './pages/ComingSoonPage';
+import HomePage from './pages/HomePage';
+import LoginPage from './pages/LoginPage';
+import NotFoundPage from './pages/NotFoundPage';
+import UsersPage from './pages/users/UsersPage';
+
+// Routes of the application. Each module replaces its ComingSoonPage with its own page.
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+
+      <Route element={<RequireAuth />}>
+        <Route element={<Layout />}>
+          <Route index element={<HomePage />} />
+
+          {/* Module 2: equipment management */}
+          <Route path="equipment" element={<ComingSoonPage title={tr.menu.equipment} />} />
+
+          {/* Module 3: fault reporting, priority and assignment */}
+          <Route path="faults/new" element={<ComingSoonPage title={tr.menu.reportFault} />} />
+          <Route element={<RequireAuth roles={['OPERATOR']} />}>
+            <Route path="my-reports" element={<ComingSoonPage title={tr.menu.myReports} />} />
+          </Route>
+          <Route element={<RequireAuth roles={['SUPERVISOR']} />}>
+            <Route path="review" element={<ComingSoonPage title={tr.menu.reviewQueue} />} />
+          </Route>
+
+          {/* Module 4: work order lifecycle and audit log */}
+          <Route element={<RequireAuth roles={['TECHNICIAN']} />}>
+            <Route path="my-work-orders" element={<ComingSoonPage title={tr.menu.myWorkOrders} />} />
+          </Route>
+
+          {/* Module 5: planned maintenance, notifications and dashboard */}
+          <Route path="postponed" element={<ComingSoonPage title={tr.menu.postponed} />} />
+          <Route path="notifications" element={<ComingSoonPage title={tr.menu.notifications} />} />
+
+          {/* Module 1: user management */}
+          <Route element={<RequireAuth roles={['SUPERVISOR']} />}>
+            <Route path="users" element={<UsersPage />} />
+          </Route>
+
+          <Route path="*" element={<NotFoundPage />} />
+        </Route>
+      </Route>
+    </Routes>
+  );
+}
+
 export default function App() {
   return (
-    <main style={{ fontFamily: 'sans-serif', padding: 24 }}>
-      <h1>MaintainFlow</h1>
-      <p>Ekipman bakım ve iş emri yönetim sistemi</p>
-    </main>
+    <AuthProvider>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </AuthProvider>
   );
 }
