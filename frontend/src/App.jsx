@@ -4,6 +4,8 @@ import RequireAuth from './auth/RequireAuth';
 import Layout from './components/Layout';
 import { tr } from './i18n/tr';
 import ComingSoonPage from './pages/ComingSoonPage';
+import EquipmentDetailPage from './pages/equipment/EquipmentDetailPage';
+import EquipmentListPage from './pages/equipment/EquipmentListPage';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -20,7 +22,8 @@ export function AppRoutes() {
           <Route index element={<HomePage />} />
 
           {/* Module 2: equipment management */}
-          <Route path="equipment" element={<ComingSoonPage title={tr.menu.equipment} />} />
+          <Route path="equipment" element={<EquipmentListPage />} />
+          <Route path="equipment/:id" element={<EquipmentDetailPage />} />
 
           {/* Module 3: fault reporting, priority and assignment */}
           <Route path="faults/new" element={<ComingSoonPage title={tr.menu.reportFault} />} />
