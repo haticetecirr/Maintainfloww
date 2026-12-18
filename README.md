@@ -30,8 +30,8 @@ docker compose up --build
 
 ### Demo accounts
 
-When the users table is empty, the backend creates 38 demo users (turn off with
-`APP_SEED_ENABLED=false`). All demo accounts use the password **`Demo1234`**.
+When the tables are empty, the backend creates 38 demo users and 45 demo machines
+(turn off with `APP_SEED_ENABLED=false`). All demo accounts use the password **`Demo1234`**.
 
 | Role                         | Usernames                  |
 |------------------------------|----------------------------|
@@ -183,3 +183,70 @@ module 1's pull request is merged.
   `bearer(user)` for the `Authorization` header.
 - **Frontend:** call the API through `src/api/client.js`, show errors with `errorMessage(err)`,
   add new texts to `tr.js`, and replace your `ComingSoonPage` route in `App.jsx`.
+
+## Module 2 – Equipment management (Azra)
+
+**Requirements:** UC-3, UC-4, FR-3, FR-4, FR-5, FR-6, FR-22 (next date), FR-28, FR-31, NFR-3, NFR-10, NFR-11.
+
+### Backend
+
+| Package | Classes | Purpose |
+|---------|---------|---------|
+| `equipment` | `EquipmentController`, `EquipmentService`, `EquipmentSpecifications` | Register, search and filter, deactivate, detail page |
+| `equipment` | `EquipmentStatusService`, `EquipmentStatusListener` | Automatic equipment status (FR-28) with the **Observer** pattern |
+| `equipment` | `RepeatedFailureDetector`, `EquipmentWorkOrderRepository` | Repeated-failure rule (FR-31) and the work order queries of this module |
+| `equipment/dto` | `EquipmentRequest`, `EquipmentResponse`, `EquipmentDetailResponse`, `WorkOrderHistoryItem` | API data |
+| `workorder/event` | `WorkOrderEvent`, `WorkOrderEventType` | Shared event of the Observer pattern (SDD 5.2) |
+| `config` | `EquipmentDemoDataSeeder` | 45 demo machines (12 CNC, 8 presses, 6 welding robots, 4 compressors, 10 conveyors, 5 auxiliary) |
+
+**Endpoints**
+
+| Method and path | Roles | Purpose |
+|-----------------|-------|---------|
+| `GET /api/equipment?q=&category=&status=&active=` | All | Search by code or name, filter by category, status and active flag (FR-6) |
+| `GET /api/equipment/{eid}` | All | Detail: `{ equipment, openWorkOrders, history }` (FR-5) |
+| `GET /api/equipment/repeated-failures` | All | Active equipment flagged as repeated-failure (FR-31), for the dashboard |
+| `POST /api/equipment` | Supervisor | Create (FR-3) |
+| `PUT /api/equipment/{eid}` | Supervisor | Edit (FR-3) |
+| `PATCH /api/equipment/{eid}/deactivate` | Supervisor | Deactivate, never delete (FR-4) |
+
+**Rules**
+
+- Codes are unique and stored in upper case (`cnc-01` → `CNC-01`).
+- If the next maintenance date is empty it is calculated: last maintenance + interval, or today + interval (FR-22).
+  It must be after the last maintenance date, and the last date cannot be in the future.
+- Equipment is never deleted (no DELETE endpoint). Deactivated equipment keeps its history and is hidden
+  from `active=true` lists, which the fault form uses. Equipment with open work orders cannot be deactivated.
+- The status is **not** part of any request; only the system sets it (FR-28):
+  Out of Order if an active fault work order (not Closed or Rejected) has impact Slowed or Stopped;
+  otherwise Under Maintenance if a planned work order is In Progress or On Hold; otherwise Running.
+- Repeated failure (FR-31): 3 or more fault work orders in the last 90 days, or 2 or more for critical
+  equipment. Rejected reports are not counted.
+- The detail page lists open work orders (not Closed or Rejected) and the history of finished ones with
+  findings, actions and parts used.
+
+### Frontend
+
+| Path | Purpose |
+|------|---------|
+| `src/api/equipment.js` | API calls of this module |
+| `src/pages/equipment/EquipmentListPage.jsx` | List with search, category and status filters; supervisor can add, edit, deactivate and show inactive equipment |
+| `src/pages/equipment/EquipmentFormDialog.jsx` | Create and edit form with client-side checks |
+| `src/pages/equipment/EquipmentDetailPage.jsx` | Detail, open work orders and history (`/equipment/:id`) |
+| `src/components/EquipmentStatusBadge.jsx` | Status with color and Turkish text (NFR-10) |
+
+### How other modules use this module
+
+- **Publish an event after every work order change** (modules 3, 4 and 5). The equipment status is then
+  updated automatically in the same transaction; nothing else is needed:
+
+  ```java
+  events.publishEvent(new WorkOrderEvent(WorkOrderEventType.STATUS_CHANGED, wo, actor, oldStatus, wo.getStatus(), reason));
+  events.publishEvent(WorkOrderEvent.of(WorkOrderEventType.CREATED, wo, actor));
+  ```
+
+  The audit log and notification listeners (modules 4 and 5) listen to the same `WorkOrderEvent`.
+- **Load equipment by id:** `equipmentService.getById(id)` (404 if missing).
+- **Fault form (module 3):** list choices with `GET /api/equipment?active=true`.
+- **Dashboard (module 5):** `equipmentService.findRepeatedFailures()` or `GET /api/equipment/repeated-failures`;
+  Out of Order count with `GET /api/equipment?status=OUT_OF_ORDER&active=true`.

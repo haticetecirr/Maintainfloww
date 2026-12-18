@@ -74,3 +74,65 @@ Result of the last run: backend 50 tests, 0 failures; frontend 24 tests, 0 failu
 | `UsersPage.test.jsx` | List with Turkish labels; search; no self-deactivation; create technician; client validation; duplicate username error from server; deactivate with confirmation; set password | Pass |
 | `errors.test.js` | Error codes and field rules mapped to Turkish; network error | Pass |
 | `session.test.js` | Session kept, expired session dropped, logout clears | Pass |
+
+## Module 2 – Equipment management (Azra)
+
+Result of the last run: backend 41 new tests (91 in total), 0 failures; frontend 17 new tests (41 in total), 0 failures.
+
+| Test case | Req. | Type | Scenario | Expected result | Result |
+|-----------|------|------|----------|-----------------|--------|
+| TC-FR-3-1 | FR-3 | U | Create equipment with code `  cnc-01 ` | Code `CNC-01`, status Running, active | Pass |
+| TC-FR-3-2 | FR-3 | U | Duplicate code | `ValidationException` on `code`, nothing saved | Pass |
+| TC-FR-3-3 | FR-3 | U | Next maintenance date before last date | `ValidationException`, rule `BeforeLast` | Pass |
+| TC-FR-3-4 | FR-3 | U | Last maintenance date in the future | `ValidationException` on `lastMaintenanceDate` | Pass |
+| TC-FR-3-5 | FR-3 | U | Edit name, category, criticality, interval | New values; status unchanged | Pass |
+| TC-FR-3-6 | FR-3 | U | Edit to the code of another equipment | `ValidationException` | Pass |
+| TC-FR-3-7 | FR-3 | U | Edit unknown equipment | `NotFoundException` | Pass |
+| TC-FR-3-8 | FR-3 | I | Supervisor creates equipment | 201, code in upper case, Running, active | Pass |
+| TC-FR-3-9 | FR-3 | I | Duplicate code (different case) | 400, field `code`, rule `Duplicate` | Pass |
+| TC-FR-3-10 | FR-3 | I | Supervisor edits equipment | 200 with new name | Pass |
+| TC-FR-3-11 | FR-3 | I | Edit unknown equipment | 404 `NOT_FOUND` | Pass |
+| TC-FR-4-1 | FR-4 | U | Deactivate | Inactive, `delete` never called | Pass |
+| TC-FR-4-2 | FR-4 | U | Deactivate equipment with open work orders | `ValidationException`, still active | Pass |
+| TC-FR-4-3 | FR-4 | I | Deactivate | 200, `active=false`, record in database, hidden from `active=true` list | Pass |
+| TC-FR-4-4 | FR-4 | I | Deactivate equipment with an open fault | 400, rule `EquipmentOpenWorkOrders` | Pass |
+| TC-FR-5-1 | FR-5 | U | Detail of unknown equipment | `NotFoundException` | Pass |
+| TC-FR-5-2 | FR-5 | I | Operator, technician and supervisor open list and detail | 200 for all roles; 401 without token | Pass |
+| TC-FR-5-3 | FR-5 | I | Detail with a closed fault (findings, actions, parts) and an open PM | PM in open work orders; fault in history with findings, technician and parts | Pass |
+| TC-FR-5-4 | FR-5 | I | Detail of unknown equipment | 404 | Pass |
+| TC-FR-6-1..4 | FR-6 | I | Search by name (case-insensitive) and code; filter by category and status; unknown category | Matching rows only; 400 for unknown value | Pass |
+| TC-FR-22-1 | FR-22 | U | Next date empty, last date given | Next = last + interval | Pass |
+| TC-FR-22-2 | FR-22 | U | Next and last date empty | Next = today + interval | Pass |
+| TC-FR-22-3 | FR-22 | I | Create with last date 10 days ago, interval 60 | Next date = today + 50 days | Pass |
+| TC-FR-28-1 | FR-28 | U | No work orders | Running | Pass |
+| TC-FR-28-2 | FR-28 | U | Active fault (Open … Completed) with impact Stopped or Slowed | Out of Order | Pass |
+| TC-FR-28-3 | FR-28 | U | Active fault without production impact | Running | Pass |
+| TC-FR-28-4 | FR-28 | U | Only Closed or Rejected faults | Running | Pass |
+| TC-FR-28-5 | FR-28 | U | PM In Progress or On Hold | Under Maintenance | Pass |
+| TC-FR-28-6 | FR-28 | U | PM Open, Assigned or Completed | Running | Pass |
+| TC-FR-28-7 | FR-28 | U | PM On Hold and urgent fault In Progress (FR-26) | Out of Order | Pass |
+| TC-FR-28-8 | FR-28 | U | `recalculate` | Status stored on the equipment | Pass |
+| TC-FR-28-9 | FR-28 | U | Edit equipment that is Out of Order | Status unchanged | Pass |
+| TC-FR-28-10 | FR-28 | I | `PUT` with `"status": "OUT_OF_ORDER"` | Ignored, status stays Running | Pass |
+| TC-FR-28-11 | FR-28 | I | Observer: fault (Stopped) created → completed → closed, `WorkOrderEvent` published each time | Out of Order → Out of Order → Running | Pass |
+| TC-FR-28-12 | FR-28 | I | Observer: PM In Progress → On Hold → Completed | Under Maintenance → Under Maintenance → Running | Pass |
+| TC-FR-31-1 | FR-31 | U | Normal equipment with 2 and 3 faults | Flagged from 3 | Pass |
+| TC-FR-31-2 | FR-31 | U | Critical equipment with 1 and 2 faults | Flagged from 2 | Pass |
+| TC-FR-31-3 | FR-31 | U | No faults | Not flagged | Pass |
+| TC-FR-31-4 | FR-31 | U | Window start | 90 days before now | Pass |
+| TC-FR-31-5 | FR-31 | U | Search with 2 faults on a normal and a critical machine | Only the critical one flagged | Pass |
+| TC-FR-31-6 | FR-31 | I | Rejected fault and fault older than 90 days on the same machine | Not counted; critical machine with 2 faults listed in `/repeated-failures` | Pass |
+| TC-NFR-3-2 | NFR-3 | I | Operator / technician create, edit or deactivate equipment | 403 `FORBIDDEN` | Pass |
+| TC-NFR-3-3 | NFR-3 | I | All roles view equipment | 200 | Pass |
+| TC-NFR-4-5 | NFR-4 | I | Invalid code, empty name, no category, interval 0 | 400 with field errors for all four | Pass |
+| TC-NFR-11-3 | NFR-11 | U | Deactivate does not delete | `delete` never called | Pass |
+| TC-NFR-11-4 | NFR-11 | I | Deactivated equipment stays in database | Record present | Pass |
+| TC-NFR-11-5 | NFR-11 | I | `DELETE /api/equipment/{id}` | 405, record present | Pass |
+
+**Frontend (F)**
+
+| Test file | Scenarios | Result |
+|-----------|-----------|--------|
+| `EquipmentListPage.test.jsx` | Status, category, criticality, repeated-failure and overdue labels with text; only active equipment by default; search and filters sent to the server; operator sees no add/edit/deactivate; supervisor shows inactive; create with server-calculated next date; client validation; duplicate code error from server; deactivate with confirmation and open work order error | Pass |
+| `EquipmentDetailPage.test.jsx` | Equipment data, status and repeated-failure warning; open work orders with status, priority and technician; history with findings and parts; edit only for supervisor; 404 message | Pass |
+| `format.test.js` | `dd.MM.yyyy` without day shift, 24-hour time, overdue date check | Pass |

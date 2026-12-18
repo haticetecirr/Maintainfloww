@@ -39,7 +39,8 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ErrorResponse> handleApi(ApiException ex) {
         List<FieldError> fieldErrors = List.of();
-        if (ex instanceof ValidationException ve && ve.getField() != null) {
+        // A rule without a field (e.g. "has open work orders") is sent too, so the UI can show its text.
+        if (ex instanceof ValidationException ve && (ve.getField() != null || ve.getRule() != null)) {
             fieldErrors = List.of(new FieldError(ve.getField(), ve.getRule(), ve.getMessage()));
         }
         return build(ex.getStatus(), ex.getCode(), ex.getMessage(), fieldErrors, ex.getDetails());
