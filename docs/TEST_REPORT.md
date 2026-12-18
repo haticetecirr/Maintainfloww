@@ -136,3 +136,78 @@ Result of the last run: backend 41 new tests (91 in total), 0 failures; frontend
 | `EquipmentListPage.test.jsx` | Status, category, criticality, repeated-failure and overdue labels with text; only active equipment by default; search and filters sent to the server; operator sees no add/edit/deactivate; supervisor shows inactive; create with server-calculated next date; client validation; duplicate code error from server; deactivate with confirmation and open work order error | Pass |
 | `EquipmentDetailPage.test.jsx` | Equipment data, status and repeated-failure warning; open work orders with status, priority and technician; history with findings and parts; edit only for supervisor; 404 message | Pass |
 | `format.test.js` | `dd.MM.yyyy` without day shift, 24-hour time, overdue date check | Pass |
+
+## Module 3 – Fault reporting, priority and assignment (Beliz)
+
+Result of the last run: backend 66 new tests (157 in total), 0 failures; frontend 20 new tests (61 in total), 0 failures.
+
+| Test case | Req. | Type | Scenario | Expected result | Result |
+|-----------|------|------|----------|-----------------|--------|
+| TC-FR-4-5 | FR-4 | U | Report on inactive equipment | `ValidationException`, rule `InactiveEquipment`, nothing saved | Pass |
+| TC-FR-4-6 | FR-4 | I | Report on inactive equipment | 400, rule `InactiveEquipment` | Pass |
+| TC-FR-7-1 | FR-7 | U | Factory builds a fault work order | Title and description trimmed, reporter and creation time set | Pass |
+| TC-FR-7-2 | FR-7 | U | Service records the reporter | Reporter = current user, `CREATED` event published | Pass |
+| TC-FR-7-3 | FR-7 | I | Operator reports a fault | 201, status Open, reporter id, report time = now | Pass |
+| TC-FR-8-1 | FR-8 | U | Store JPEG and PNG | Saved as `<uuid>.jpg` / `<uuid>.png`, original name not used | Pass |
+| TC-FR-8-2 | FR-8 | I | Report with a photo, then load it | `hasPhoto=true`; photo returned as `image/jpeg`; 401 without token | Pass |
+| TC-FR-8-3 | FR-8 | I | Report without a photo | 201, `hasPhoto=false`, photo endpoint 404 | Pass |
+| TC-FR-9-1 | FR-9 | I | Open faults of one machine (`equipmentId`, `type=FAULT`, `active=true`) | Only the open fault; rejected one not listed | Pass |
+| TC-FR-10-1 | FR-10 | I | Operator lists own reports (`mine=true`) | Only own reports, newest first, with status, priority, target date | Pass |
+| TC-FR-10-2 | FR-10 | I | Operator lists all open faults | Other operators' reports included | Pass |
+| TC-FR-10-3 | FR-10 | U | Other operator or technician comments | `ForbiddenException` | Pass |
+| TC-FR-10-4 | FR-10 | U | Reporter comments; comment on a closed report | Saved, trimmed; closed report refused | Pass |
+| TC-FR-10-5 | FR-10 | I | Comments of reporter, supervisor, other operator, technician, empty text | 201, 201, 403, 403, 400; detail shows 2 comments | Pass |
+| TC-FR-11-1 | FR-11 | U | Factory output | Status Open, priority and target date set | Pass |
+| TC-FR-11-2 | FR-11 | U | Service creates the work order | Status Open | Pass |
+| TC-FR-11-3 | FR-11 | I | New report through the API | Type FAULT, status Open | Pass |
+| TC-FR-11-4 | FR-11 | I | Review queue (`status=OPEN`, `type=FAULT`) | New report listed | Pass |
+| TC-FR-12-1..5 | FR-12 | U | Table: Stopped, safety risk, Slowed on critical, Slowed on normal, No impact | Urgent, Urgent, High, Medium, Low | Pass |
+| TC-FR-12-6 | FR-12 | U | Supervisor changes the priority of an Open report without reason | Accepted, `PRIORITY_CHANGED` event with old value | Pass |
+| TC-FR-12-7 | FR-12 | I | Slowed on critical equipment | Priority High; detail `suggestedPriority` High | Pass |
+| TC-FR-12-8 | FR-12 | I | Supervisor changes Low to Urgent | 200, priority Urgent | Pass |
+| TC-FR-13-1 | FR-13 | U | Target dates | +1 / +3 / +7 / +14 days from creation | Pass |
+| TC-FR-13-2 | FR-13 | U | Priority changed to Low | Target = creation + 14 days; overdue flag reset | Pass |
+| TC-FR-13-3 | FR-13 | I | Priority changed to Urgent | Target = creation + 1 day in the database | Pass |
+| TC-FR-14-3 | FR-14 | U | Open → Assigned with a technician | Assigned, technician set; without technician refused | Pass |
+| TC-FR-14-4 | FR-14 | U | Assign publishes an event (for the audit log, FR-32) | `ASSIGNED`, new value = technician | Pass |
+| TC-FR-14-5 | FR-14 | U | Assign an operator as technician | `ValidationException`, rule `NotTechnician` | Pass |
+| TC-FR-14-6 | FR-14 | I | Supervisor assigns | 200, Assigned; technician's open count 1; listed in technician's `mine=true` | Pass |
+| TC-FR-15-1 | FR-15 | U | Reassign from Assigned, In Progress, On Hold | Back to Assigned with the new technician | Pass |
+| TC-FR-15-2 | FR-15 | U | Reassign without reason | `ValidationException` on `reason`, nothing changes | Pass |
+| TC-FR-15-3 | FR-15 | U | Reassign event | `REASSIGNED` with previous and new technician and the reason | Pass |
+| TC-FR-15-4 | FR-15 | U | Priority change on an Assigned work order without reason | `ValidationException` on `reason` | Pass |
+| TC-FR-15-5 | FR-15 | I | Reassign with empty and with real reason | 400, then 200 with the new technician | Pass |
+| TC-FR-16-1, 2 | FR-16 | U | Reject Open without and with a reason | Refused; then Rejected | Pass |
+| TC-FR-16-3 | FR-16 | U | Reject from any other status | `InvalidTransitionException`, status unchanged | Pass |
+| TC-FR-16-4 | FR-16 | U | Reject event | `STATUS_CHANGED` Open → Rejected with the reason | Pass |
+| TC-FR-16-5 | FR-16 | I | Reject with empty and real reason; `DELETE` | 400, 200 Rejected; DELETE refused, record still in database | Pass |
+| TC-FR-17-1 | FR-17 | U | Assign on Completed, Closed, Rejected; hold outside In Progress; Rejected is final | `InvalidTransitionException`, nothing changes | Pass |
+| TC-FR-17-2 | FR-17 | I | Reject an Assigned work order; assign a Rejected one | 409 `INVALID_TRANSITION`, status unchanged | Pass |
+| TC-FR-19-1 | FR-19 | I | Detail of a work order on a machine with 7 work orders | `recentOnEquipment` has the 4 newest others | Pass |
+| TC-FR-23-1 | FR-23 | U | Factory builds a planned work order | Open, Medium, planned date = original date = target date | Pass |
+| TC-FR-26-1 | FR-26 | U | Hold In Progress planned work: other technician, empty reason, supervisor with reason | 403, 400, then On Hold | Pass |
+| TC-FR-26-2 | FR-26 | U | Urgent fault to a technician with planned work In Progress, not confirmed | `PmConflictException` with details, nothing changes, no event | Pass |
+| TC-FR-26-3 | FR-26 | U | Same, confirmed | Urgent Assigned; planned On Hold, linked, notes kept, 2 events | Pass |
+| TC-FR-26-4 | FR-26 | I | Same through the API | 409 `PM_CONFLICT` with planned work order details; after confirmation planned On Hold, linked, machine Under Maintenance | Pass |
+| TC-FR-28-13 | FR-28 | I | Report with impact Stopped and with No impact | Machine Out of Order / Running at once (Observer) | Pass |
+| TC-NFR-3-4 | NFR-3 | I | Technician comments | 403 `FORBIDDEN` | Pass |
+| TC-NFR-3-5 | NFR-3 | I | Operator or technician assigns, rejects or changes priority | 403, status unchanged | Pass |
+| TC-NFR-4-6 | NFR-4 | I | Report with empty fields | 400 with field errors for equipment, title, description, impact | Pass |
+| TC-NFR-5-1 | NFR-5 | U | Generated names | UUID names, content stored as sent | Pass |
+| TC-NFR-5-2 | NFR-5 | U | PDF named `photo.jpg`, GIF | `InvalidFileException` | Pass |
+| TC-NFR-5-3 | NFR-5 | U | File over 5 MB, empty file | `InvalidFileException` | Pass |
+| TC-NFR-5-4 | NFR-5 | I | Report with a PDF disguised as JPEG | 400 `INVALID_FILE`, no work order saved | Pass |
+| TC-NFR-11-6 | NFR-11 | I | Rejected report | Still in the database | Pass |
+| TC-NFR-12-1 | NFR-12 | U | Assign with an old version | `ConcurrentModificationException`, nothing changes | Pass |
+| TC-NFR-12-2 | NFR-12 | I | Two supervisors change the same report with the same version | First 200, second 409 `CONCURRENT_MODIFICATION` | Pass |
+| — | FR-17 | U | `WorkOrderStateTest`: one state class for every status; same technician refused | As described | Pass |
+| — | — | U | `WorkOrderFactoryTest`: factory uses only the `PriorityStrategy` interface (mock) | Mock values used | Pass |
+
+**Frontend (F)**
+
+| Test file | Scenarios | Result |
+|-----------|-----------|--------|
+| `ReportFaultPage.test.jsx` | Only active equipment, search by part of the code; open faults on the machine shown before sending (FR-9); report with photo and safety risk, suggested priority shown; client validation incl. wrong photo type; server errors in Turkish (`INVALID_FILE`, `InactiveEquipment`); machine preselected from `?equipmentId=` | Pass |
+| `MyReportsPage.test.jsx` | Own reports with status, priority, technician, target date and "Gecikmiş"; all open faults read-only; comment on own report, no comment box on others; page only for operators | Pass |
+| `ReviewQueuePage.test.jsx` | New reports with reporter and actions; assign by specialty and workload; planned maintenance confirmation (FR-26); reassign needs reason; priority change; reject needs reason and stale version message; page only for supervisors | Pass |
+| `faultUtils.test.js` | Photo type and size check; equipment search with Turkish letters; when a reason is required | Pass |

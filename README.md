@@ -250,3 +250,87 @@ module 1's pull request is merged.
 - **Fault form (module 3):** list choices with `GET /api/equipment?active=true`.
 - **Dashboard (module 5):** `equipmentService.findRepeatedFailures()` or `GET /api/equipment/repeated-failures`;
   Out of Order count with `GET /api/equipment?status=OUT_OF_ORDER&active=true`.
+
+## Module 3 – Fault reporting, priority and assignment (Beliz)
+
+**Requirements:** UC-5, UC-6, UC-7, UC-8, FR-7 to FR-16, FR-26, NFR-3, NFR-4, NFR-5, NFR-8, NFR-10, NFR-11, NFR-12.
+
+### Backend
+
+| Package | Classes | Purpose |
+|---------|---------|---------|
+| `workorder` | `WorkOrderController`, `WorkOrderService`, `WorkOrderSpecifications` | Report a fault, lists and detail, comments, assign, priority, reject |
+| `workorder/priority` | `PriorityStrategy`, `ImpactBasedPriorityStrategy` | Priority suggestion and target date (FR-12, FR-13) with the **Strategy** pattern |
+| `workorder/factory` | `WorkOrderFactory`, `FaultReportCommand` | Creates fault and planned work orders (FR-11, FR-23) with the **Factory** pattern |
+| `workorder/state` | `WorkOrderState`, `AbstractWorkOrderState`, `OpenState` … `RejectedState`, `WorkOrderStateRegistry`, `TransitionContext` | Status rules with the **State** pattern: assign, reassign, reject, hold |
+| `workorder/dto` | `FaultReportRequest`, `AssignRequest`, `PriorityChangeRequest`, `RejectRequest`, `CommentRequest`, `WorkOrderSummary`, `WorkOrderDetailResponse`, `CommentResponse`, `PmConflictDetails` | API data |
+| `file` | `PhotoStorageService` | Photo upload: JPEG/PNG checked by content, max 5 MB, UUID file names (FR-8, NFR-5) |
+| `config` | `FaultDemoDataSeeder` | 7 demo fault reports (5 Open, 2 Assigned) |
+
+**Endpoints**
+
+| Method and path | Roles | Purpose |
+|-----------------|-------|---------|
+| `POST /api/work-orders/faults` (multipart) | All | Report a fault: `equipmentId`, `title`, `description`, `impact`, `safetyRisk`, optional `photo` (FR-7, FR-8) |
+| `GET /api/work-orders?equipmentId=&type=&status=&active=&mine=` | All | Lists: open faults on a machine (FR-9), my reports (`mine=true` for an operator, FR-10), review queue (`status=OPEN`), my work orders (`mine=true` for a technician). Several statuses: `status=ASSIGNED,IN_PROGRESS` |
+| `GET /api/work-orders/{id}` | All | `{ workOrder, description, hasPhoto, suggestedPriority, comments, recentOnEquipment }` (last 4 on the machine, FR-19) |
+| `GET /api/work-orders/{id}/photo` | All | The photo (only with a valid token) |
+| `POST /api/work-orders/{id}/comments` | Operator (own report), Supervisor | Comment until Closed or Rejected (FR-10) |
+| `POST /api/work-orders/{id}/assign` | Supervisor | `{ technicianId, reason, version, confirmPausePm }` assign or reassign (FR-14, FR-15, FR-26) |
+| `PUT /api/work-orders/{id}/priority` | Supervisor | `{ priority, reason, version }` (FR-12, FR-15) |
+| `POST /api/work-orders/{id}/reject` | Supervisor | `{ reason, version }` (FR-16) |
+
+**Rules**
+
+- A new report creates a fault work order with status **Open**; reporter and time are set by the system (FR-7, FR-11).
+  Inactive equipment cannot get new reports.
+- Suggested priority (FR-12): Production stopped or safety risk = Urgent; Slowed = High on critical equipment,
+  Medium otherwise; No impact = Low. Target date = creation time + 1 / 3 / 7 / 14 days (FR-13).
+  When the supervisor changes the priority, the target date is recalculated from the creation time.
+- A reason is mandatory to reassign, to reject and to change the priority once a technician is assigned.
+  During the first review of an Open report the supervisor may change the priority without a reason.
+- Allowed transitions of this module (FR-17): Open → Assigned, Open → Rejected,
+  Assigned / In Progress / On Hold → Assigned (other technician). Everything else returns
+  `409 INVALID_TRANSITION` and nothing changes. Only active technicians can be assigned.
+- **Urgent fault during planned maintenance (FR-26):** if the technician has a planned work order In Progress,
+  the first assign call returns `409 PM_CONFLICT` with `details` (`workOrderId`, `equipmentCode`, `equipmentName`,
+  `plannedDate`). After the supervisor confirms (`confirmPausePm: true`), the planned work order goes On Hold
+  with the reason "Interrupted by urgent work order #id", gets the `interruptedBy` link, and the urgent work
+  order is assigned, all in one transaction. Notes are kept.
+- Every change sends the `version` the user saw; an old version returns `409 CONCURRENT_MODIFICATION` (NFR-12).
+- Reports are never deleted (no DELETE endpoint); wrong or duplicate ones are rejected (FR-16, NFR-11).
+- Photos: only JPEG or PNG, checked by the first bytes of the file, max 5 MB, stored as `<uuid>.jpg|png` in
+  `PHOTO_DIR` (Docker volume `photos`; default `uploads/photos` for local runs).
+
+**Events published (Observer)** – each one updates the equipment status at once (module 2):
+
+| Action | Event | `oldValue` → `newValue` | `reason` |
+|--------|-------|-------------------------|----------|
+| Report a fault | `CREATED` | `null` → `OPEN` | – |
+| First assignment | `ASSIGNED` | `null` → technician (`User`) | – |
+| Reassign | `REASSIGNED` | previous technician (`User`) → new technician (`User`) | yes |
+| Change priority | `PRIORITY_CHANGED` | old → new `Priority` | if given |
+| Reject | `STATUS_CHANGED` | `OPEN` → `REJECTED` | yes |
+| Planned work paused for an urgent fault | `STATUS_CHANGED` (on the planned work order) | `IN_PROGRESS` → `ON_HOLD` | yes |
+
+### Frontend
+
+| Path | Purpose |
+|------|---------|
+| `src/api/workOrders.js` | API calls of this module |
+| `src/pages/faults/ReportFaultPage.jsx` | Report a fault (`/faults/new`, `?equipmentId=` preselects a machine): equipment search by code, open-fault warning (FR-9), impact, safety risk, photo |
+| `src/pages/faults/MyReportsPage.jsx` | Operator: own reports and all open faults read-only (`/my-reports`) |
+| `src/pages/faults/ReviewQueuePage.jsx` | Supervisor: new reports and active work orders (`/review`) |
+| `src/pages/faults/AssignDialog.jsx`, `PriorityDialog.jsx`, `RejectDialog.jsx` | Supervisor actions, including the planned maintenance confirmation (FR-26) |
+| `src/pages/faults/FaultDetailDialog.jsx`, `FaultTable.jsx` | Report detail with photo, comments and last work orders on the machine; shared list |
+| `src/components/PriorityBadge.jsx`, `WorkOrderStatusBadge.jsx` | Priority and status with color and Turkish text; "Gecikmiş" in red (NFR-10) |
+
+### How other modules use this module
+
+- **Module 4 (work order lifecycle):** add the actions `start`, `resume`, `complete`, `close`, `sendBack` and `reopen`
+  to `WorkOrderState` / `AbstractWorkOrderState` and override them in the state classes; `InProgressState.hold`
+  already exists. Add the endpoints to `WorkOrderController` and the methods to `WorkOrderService`; the
+  "my work orders" list is `GET /api/work-orders?mine=true` for a technician. The audit listener can store the
+  `User` values of `ASSIGNED` / `REASSIGNED` events by their full name.
+- **Module 5 (planned maintenance):** create planned work orders with `workOrderFactory.createPlannedWorkOrder(equipment, date)`.
+  The notification listener finds the technicians of `ASSIGNED` and `REASSIGNED` events in `oldValue` / `newValue`.
