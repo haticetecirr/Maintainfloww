@@ -4,7 +4,7 @@ import org.springframework.stereotype.Component;
 
 import com.maintainflow.workorder.WorkOrderStatus;
 
-/** On Hold: the supervisor may reassign it with a reason (FR-15). Module 4 adds "resume". */
+/** On Hold: the assigned technician resumes the work or the supervisor reassigns it (FR-15, FR-17). */
 @Component
 public class OnHoldState extends AbstractWorkOrderState {
 
@@ -16,5 +16,11 @@ public class OnHoldState extends AbstractWorkOrderState {
     @Override
     public void assign(TransitionContext ctx) {
         reassign(ctx);
+    }
+
+    @Override
+    public void resume(TransitionContext ctx) {
+        ctx.requireAssignedTechnician();
+        ctx.workOrder().setStatus(WorkOrderStatus.IN_PROGRESS);
     }
 }

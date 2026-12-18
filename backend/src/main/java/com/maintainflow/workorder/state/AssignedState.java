@@ -4,7 +4,7 @@ import org.springframework.stereotype.Component;
 
 import com.maintainflow.workorder.WorkOrderStatus;
 
-/** Assigned: the supervisor may reassign it with a reason (FR-15). Module 4 adds "start". */
+/** Assigned: the assigned technician starts the work (one tap) or the supervisor reassigns it (FR-15, FR-17). */
 @Component
 public class AssignedState extends AbstractWorkOrderState {
 
@@ -16,5 +16,11 @@ public class AssignedState extends AbstractWorkOrderState {
     @Override
     public void assign(TransitionContext ctx) {
         reassign(ctx);
+    }
+
+    @Override
+    public void start(TransitionContext ctx) {
+        ctx.requireAssignedTechnician();
+        ctx.workOrder().setStatus(WorkOrderStatus.IN_PROGRESS);
     }
 }

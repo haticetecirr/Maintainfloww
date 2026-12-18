@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.maintainflow.common.exception.ValidationException;
 import com.maintainflow.equipment.Equipment;
 import com.maintainflow.user.User;
 
@@ -126,6 +127,48 @@ public abstract class WorkOrder {
     /** True when work is still pending and the target date has passed (FR-24). */
     public boolean isOverdue(LocalDateTime now) {
         return status.isPending() && targetDate != null && targetDate.isBefore(now);
+    }
+
+    /**
+     * FR-21: a work order can be completed only when findings, actions taken and a completion note
+     * are filled, and at least one part is listed or "No parts used" is selected.
+     */
+    public void requireCompletionFields() {
+        requireText("findings", findings);
+        requireText("actionsTaken", actionsTaken);
+        requireText("completionNote", completionNote);
+        if (parts.isEmpty() && !noPartsUsed) {
+            throw new ValidationException("parts", "PartsRequired",
+                    "List at least one part or select \"No parts used\"");
+        }
+    }
+
+    private static void requireText(String field, String value) {
+        if (value == null || value.isBlank()) {
+            throw new ValidationException(field, "NotBlank", "This field is required to complete the work order");
+        }
+    }
+
+    /**
+     * FR-20: saves the technician's work record. The parts list is replaced by the given one.
+     * Listing parts and selecting "No parts used" at the same time is refused.
+     */
+    public void updateWorkRecord(String findings, String actionsTaken, String completionNote,
+                                 boolean noPartsUsed, List<PartUsage> newParts) {
+        if (noPartsUsed && !newParts.isEmpty()) {
+            throw new ValidationException("parts", "PartsConflict",
+                    "Parts cannot be listed when \"No parts used\" is selected");
+        }
+        this.findings = trimToNull(findings);
+        this.actionsTaken = trimToNull(actionsTaken);
+        this.completionNote = trimToNull(completionNote);
+        this.noPartsUsed = noPartsUsed;
+        parts.clear();
+        newParts.forEach(this::addPart);
+    }
+
+    private static String trimToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     public void addPart(PartUsage part) {

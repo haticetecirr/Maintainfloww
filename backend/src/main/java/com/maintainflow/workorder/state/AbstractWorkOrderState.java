@@ -25,8 +25,38 @@ public abstract class AbstractWorkOrderState implements WorkOrderState {
     }
 
     @Override
+    public void start(TransitionContext ctx) {
+        throw invalid("start");
+    }
+
+    @Override
     public void hold(TransitionContext ctx) {
         throw invalid("hold");
+    }
+
+    @Override
+    public void resume(TransitionContext ctx) {
+        throw invalid("resume");
+    }
+
+    @Override
+    public void complete(TransitionContext ctx) {
+        throw invalid("complete");
+    }
+
+    @Override
+    public void close(TransitionContext ctx) {
+        throw invalid("close");
+    }
+
+    @Override
+    public void sendBack(TransitionContext ctx) {
+        throw invalid("sendBack");
+    }
+
+    @Override
+    public void reopen(TransitionContext ctx) {
+        throw invalid("reopen");
     }
 
     protected InvalidTransitionException invalid(String action) {
