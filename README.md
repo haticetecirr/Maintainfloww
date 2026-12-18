@@ -334,3 +334,91 @@ module 1's pull request is merged.
   `User` values of `ASSIGNED` / `REASSIGNED` events by their full name.
 - **Module 5 (planned maintenance):** create planned work orders with `workOrderFactory.createPlannedWorkOrder(equipment, date)`.
   The notification listener finds the technicians of `ASSIGNED` and `REASSIGNED` events in `oldValue` / `newValue`.
+
+## Module 4 – Work order lifecycle and audit log (İbrahim)
+
+**Requirements:** UC-9, UC-10, UC-15, FR-17, FR-18, FR-19, FR-20, FR-21, FR-32, FR-33, NFR-3, NFR-4, NFR-7, NFR-10, NFR-12.
+
+### Backend
+
+| Package | Classes | Purpose |
+|---------|---------|---------|
+| `workorder/state` | `WorkOrderState`, `AbstractWorkOrderState`, `AssignedState`, `InProgressState`, `OnHoldState`, `CompletedState`, `ClosedState`, `TransitionContext` | The lifecycle actions of the **State** pattern: start, hold, resume, complete, close, send back, reopen |
+| `workorder` | `WorkOrderService.changeStatus`, `WorkOrderService.saveWorkRecord`, `WorkOrder.requireCompletionFields`, `WorkOrder.updateWorkRecord` | One method for all lifecycle actions; the work record and the completion rule (FR-21) |
+| `workorder/dto` | `StatusChangeRequest`, `WorkRecordRequest`, `PartRequest`, `WorkRecordResponse` | API data; the work order detail now also has `workRecord` |
+| `audit` | `AuditLog`, `AuditLogRepository`, `AuditLogListener`, `AuditLogService`, `AuditLogController`, `dto/AuditLogResponse` | Append-only audit log written by an **Observer** (FR-32, FR-33) |
+| `config` | `LifecycleDemoDataSeeder` | 5 demo work orders: In Progress, On Hold, Completed, Closed and a reopened one, with their history |
+
+**Endpoints**
+
+| Method and path | Roles | Purpose |
+|-----------------|-------|---------|
+| `POST /api/work-orders/{id}/start` | Technician (assigned) | Assigned → In Progress, one tap |
+| `POST /api/work-orders/{id}/hold` | Technician (assigned), Supervisor | In Progress → On Hold, reason required |
+| `POST /api/work-orders/{id}/resume` | Technician (assigned) | On Hold → In Progress |
+| `POST /api/work-orders/{id}/complete` | Technician (assigned) | In Progress → Completed when the work record is complete (FR-21) |
+| `POST /api/work-orders/{id}/close` | Supervisor | Completed → Closed after checking the work |
+| `POST /api/work-orders/{id}/send-back` | Supervisor | Completed → In Progress, reason required (problem continues) |
+| `POST /api/work-orders/{id}/reopen` | Supervisor | Closed → Assigned to the same technician, reason required (FR-18) |
+| `PUT /api/work-orders/{id}/work-record` | Technician (assigned) | `{ findings, actionsTaken, completionNote, noPartsUsed, parts: [{ name, code, quantity, unit }], version }` (FR-20) |
+| `GET /api/work-orders/{id}/history` | All | Audit history, oldest first: `{ action, timestamp, userName, userRole, oldValue, newValue, reason }` (FR-32) |
+
+Every lifecycle action has the body `{ reason, version }`; `reason` is only needed for hold, send back and reopen.
+The technician's own list is `GET /api/work-orders?mine=true&status=ASSIGNED,IN_PROGRESS,ON_HOLD`, sorted by
+priority and target date (FR-19).
+
+**Rules**
+
+- The full FR-17 table is now implemented in the state classes. Each action is allowed only in one status and
+  only for the right person; anything else returns `409 INVALID_TRANSITION` (wrong status) or `403 FORBIDDEN`
+  (wrong person) and nothing changes.
+- Start, resume, complete and the work record: only the technician the work order is assigned to.
+  Close, send back and reopen: only a supervisor. Hold: the assigned technician or a supervisor.
+- The work record can be saved at any time before completion (Assigned, In Progress, On Hold), as a draft.
+  Listing parts and selecting "No parts used" together is refused (`PartsConflict`).
+- Complete (FR-21): findings, actions taken and completion note must be filled, and at least one part is listed or
+  "No parts used" is selected (`PartsRequired`). Each part needs a name, a quantity greater than 0 and a unit.
+- Send back keeps the work record so the technician can continue it. Reopen returns the work order to the same
+  technician as Assigned, increases `reopenCount`, keeps the earlier work record and gives a new target date from
+  the priority, counted from the reopen time.
+- Equipment status (module 2) is updated after every action: a fault with impact Slowed or Stopped keeps the machine
+  Out of Order until it is **closed**; a reopened one makes it Out of Order again (FR-28).
+- **Audit log (FR-32):** `AuditLogListener` listens to every `WorkOrderEvent` (except `TARGET_DATE_PASSED`) and
+  writes one row: user, time, action, old value, new value, reason. Statuses and priorities are stored by name
+  (`IN_PROGRESS`), technicians by full name. It runs in the same transaction, so a change is never saved without
+  its audit record.
+- **Append-only (FR-33):** `AuditLog` has no setters and is `@Immutable`; `AuditLogRepository` extends Spring Data's
+  empty `Repository` and offers only `save` and two read methods; the API has only `GET` for the history
+  (PUT, POST and DELETE return 405).
+
+**Events published (Observer)**
+
+| Action | Event | `oldValue` → `newValue` | `reason` |
+|--------|-------|-------------------------|----------|
+| Start, hold, resume, complete, close, send back | `STATUS_CHANGED` | old → new `WorkOrderStatus` | hold and send back |
+| Reopen | `REOPENED` | `CLOSED` → `ASSIGNED` | yes |
+
+### Frontend
+
+| Path | Purpose |
+|------|---------|
+| `src/api/workOrders.js` | `changeStatus`, `saveWorkRecord`, `getHistory` added |
+| `src/pages/workorders/MyWorkOrdersPage.jsx` | Technician: own active and finished work orders (`/my-work-orders`, FR-19) |
+| `src/pages/workorders/WorkOrdersPage.jsx` | Supervisor: work orders waiting for a check, active and closed (`/work-orders`) |
+| `src/pages/workorders/WorkOrderDetailPage.jsx` | Work order page for every role (`/work-orders/:id`): details, photo, large action buttons for the user's role, work record, status history, last work orders on the machine |
+| `src/pages/workorders/WorkRecordForm.jsx`, `WorkRecordView.jsx` | Findings, actions, parts table, "No parts used", completion note; draft save and complete |
+| `src/pages/workorders/AuditHistory.jsx`, `ReasonDialog.jsx` | Status history as a timeline; reason dialog for hold, send back and reopen |
+| `src/pages/workorders/workOrderUtils.js` | Which buttons a user sees, client-side FR-21 check, request body |
+| `src/pages/faults/FaultDetailDialog.jsx` | New link "İş emri sayfası ve geçmiş" to the work order page |
+
+### How other modules use this module
+
+- **Module 5 (notifications):** the `NotificationListener` finds completed work orders in `STATUS_CHANGED` events with
+  `newValue == COMPLETED` (notify supervisors), closed ones with `newValue == CLOSED` (notify the reporting operator)
+  and reopened ones in `REOPENED` events (notify the assigned technician).
+- **Module 5 (planned maintenance, FR-25):** when a `PlannedWorkOrder` reaches `COMPLETED`, update the equipment's
+  last and next maintenance dates in a listener for the same event; no change to this module is needed.
+- **Module 5 (dashboard, FR-30):** reopened work orders have `reopenCount > 0`; On Hold work orders are
+  `GET /api/work-orders?status=ON_HOLD`.
+- `PLANNED_DATE_CHANGED` events (FR-27) are written to the audit log automatically.
+
