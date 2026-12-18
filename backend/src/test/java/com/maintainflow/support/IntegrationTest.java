@@ -19,9 +19,10 @@ import com.maintainflow.user.UserRepository;
  * Base class of integration tests: the full application with MockMvc against a real
  * PostgreSQL database started in Docker by Testcontainers (SDD Section 8.2).
  * One container is shared by all test classes to keep the test run fast.
- * Demo data is not loaded, so each test creates exactly the users it needs.
+ * Demo data is not loaded, so each test creates exactly the users it needs. The daily planned
+ * maintenance job is turned off; tests call its service methods directly.
  */
-@SpringBootTest(properties = "app.seed.enabled=false")
+@SpringBootTest(properties = {"app.seed.enabled=false", "app.scheduler.enabled=false"})
 @AutoConfigureMockMvc
 public abstract class IntegrationTest {
 
