@@ -148,6 +148,8 @@ export default function FaultDetailDialog({ id, onClose }) {
         </>
       )}
       <div className="form-actions">
+        {/* Module 4: full work order page with work record and status history (FR-20, FR-32). */}
+        <Link to={`/work-orders/${id}`} className="btn btn-secondary">{tr.faults.openWorkOrderPage}</Link>
         <button type="button" className="btn btn-secondary" onClick={onClose}>{tr.common.close}</button>
       </div>
     </Modal>

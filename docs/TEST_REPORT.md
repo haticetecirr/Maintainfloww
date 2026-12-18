@@ -211,3 +211,62 @@ Result of the last run: backend 66 new tests (157 in total), 0 failures; fronten
 | `MyReportsPage.test.jsx` | Own reports with status, priority, technician, target date and "Gecikmiş"; all open faults read-only; comment on own report, no comment box on others; page only for operators | Pass |
 | `ReviewQueuePage.test.jsx` | New reports with reporter and actions; assign by specialty and workload; planned maintenance confirmation (FR-26); reassign needs reason; priority change; reject needs reason and stale version message; page only for supervisors | Pass |
 | `faultUtils.test.js` | Photo type and size check; equipment search with Turkish letters; when a reason is required | Pass |
+
+## Module 4 – Work order lifecycle and audit log (İbrahim)
+
+Result of the last run: backend 40 new tests (197 in total), 0 failures; frontend 21 new tests (82 in total), 0 failures.
+
+| Test case | Req. | Type | Scenario | Expected result | Result |
+|-----------|------|------|----------|-----------------|--------|
+| TC-FR-17-3 | FR-17 | U | Assigned technician starts | Assigned → In Progress | Pass |
+| TC-FR-17-4 | FR-17 | U | Other technician, supervisor or operator starts, resumes or completes | `ForbiddenException`, status unchanged | Pass |
+| TC-FR-17-5 | FR-17 | U | Hold without reason, then with reason, then resume | Refused; On Hold; In Progress | Pass |
+| TC-FR-17-6 | FR-17 | U | Technician / supervisor closes a completed work order | Refused / Closed with close time | Pass |
+| TC-FR-17-7 | FR-17 | U | Send back without reason, by technician, by supervisor with reason | Refused, refused, In Progress; work record kept | Pass |
+| TC-FR-17-8 | FR-17 | U | Each of the 7 lifecycle actions in each of the 6 other statuses (42 cases) | `InvalidTransitionException`, nothing changes | Pass |
+| TC-FR-17-9 | FR-17 | U | Technician acts on a Closed or Rejected work order | `InvalidTransitionException` | Pass |
+| TC-FR-17-10 | FR-17 | U | Refused action in the service | No event published, status unchanged | Pass |
+| TC-FR-17-11 | FR-17 | I | Assign → start → work record → complete → close through the API | 200 at each step, statuses as in the table | Pass |
+| TC-FR-17-12 | FR-17 | I | Hold without reason, with reason, resume, hold by supervisor | 400, 200 On Hold, 200 In Progress, 200 | Pass |
+| TC-FR-17-13 | FR-17 | I | Send back without and with reason | 400, then 200 In Progress | Pass |
+| TC-FR-17-14 | FR-17 | I | resume, complete, close, send back, reopen, hold on an Assigned work order | 409 `INVALID_TRANSITION`, still Assigned | Pass |
+| TC-FR-18-1 | FR-18 | U | Reopen without reason, by technician, by supervisor; reopen twice | Refused, refused, Assigned to the same technician, count 1, then 2 | Pass |
+| TC-FR-18-2 | FR-18 | U | Reopen in the service | `REOPENED` event with reason; new target date from now; not overdue | Pass |
+| TC-FR-18-3 | FR-18 | I | Reopen without and with reason | 400; 200 Assigned, same technician, `reopenCount` 1, earlier work record kept | Pass |
+| TC-FR-18-4 | FR-18 | I | History after reopen | Last entry `REOPENED`, Closed → Assigned, reason and supervisor name | Pass |
+| TC-FR-19-2 | FR-19 | I | Technician lists own active work orders (`mine=true`) | Only own; Urgent before Low; location included | Pass |
+| TC-FR-20-1 | FR-20 | U | Parts listed and "No parts used" selected | `ValidationException`, rule `PartsConflict` | Pass |
+| TC-FR-20-2 | FR-20 | U | Save the record twice | Texts trimmed, empty text stored as empty, parts list replaced | Pass |
+| TC-FR-20-3 | FR-20 | U | Technician saves a record with a part | Saved, part trimmed, no event, detail contains the record | Pass |
+| TC-FR-20-4 | FR-20 | U | Save a draft in Assigned / On Hold, and after Completed / Closed | Saved; refused with `InvalidTransitionException` | Pass |
+| TC-FR-20-5 | FR-20 | U | Other technician, supervisor or operator saves the record | `ForbiddenException`, nothing saved | Pass |
+| TC-FR-20-6 | FR-20 | U | Parts with "No parts used" in the service | `PartsConflict` | Pass |
+| TC-FR-20-7 | FR-20 | I | Save the record through the API | 200, record and part in the response with the new version | Pass |
+| TC-FR-21-1 | FR-21 | U | Complete with findings, actions, note or parts missing | Refused naming the missing field; `PartsRequired` | Pass |
+| TC-FR-21-2 | FR-21 | U | Complete with a part, and with "No parts used" | Completed, completion time set | Pass |
+| TC-FR-21-3 | FR-21 | U | Complete before and after saving the record, then close | Refused, Completed, Closed | Pass |
+| TC-FR-21-4 | FR-21 | I | Complete with empty record, without parts, with "No parts used" | 400 `findings`, 400 `PartsRequired`, 200 Completed | Pass |
+| TC-FR-28-14 | FR-28 | I | Slowed fault: assigned, completed, closed | Machine Out of Order until closed, then Running; reopened Stopped fault Out of Order again | Pass |
+| TC-FR-32-1 | FR-32 | U | Start in the service | `STATUS_CHANGED` event with actor, Assigned → In Progress | Pass |
+| TC-FR-32-2 | FR-32 | U | Hold with spaces around the reason | Trimmed reason in the event | Pass |
+| TC-FR-32-3 | FR-32 | U | Audit record from an event | Work order, user, action, time, old and new value, reason | Pass |
+| TC-FR-32-4 | FR-32 | U | Stored values | User → full name, enum → name, date → ISO text | Pass |
+| TC-FR-32-5 | FR-32 | U | Listener with `REASSIGNED` and `TARGET_DATE_PASSED` | One record with both technician names; nothing for target date passed | Pass |
+| TC-FR-32-6 | FR-32 | I | Report, assign, change priority, reassign, start, hold; operator reads the history | 6 entries in order with user, role, time, old/new values and reasons | Pass |
+| TC-FR-32-7 | FR-32 | I | Reopen is in the history | See TC-FR-18-4 | Pass |
+| TC-FR-32-8 | FR-32 | I | History of an unknown work order; without token | 404 `NOT_FOUND`; 401 | Pass |
+| TC-FR-33-1 | FR-33 | U | Methods of `AuditLogRepository` | Only `save` and two read methods, no update or delete | Pass |
+| TC-FR-33-2 | FR-33 | U | `AuditLog` entity | No setters, `@Immutable` | Pass |
+| TC-FR-33-3 | FR-33 | I | DELETE, PUT and POST on the history | 405 each time, number of records unchanged | Pass |
+| TC-NFR-3-6 | NFR-3 | I | Operator / supervisor / other technician starts; technician / operator closes | 403 `FORBIDDEN`, status unchanged | Pass |
+| TC-NFR-4-7 | NFR-4 | I | Part without name and with quantity 0 | 400 with field errors `parts[0].name`, `parts[0].quantity`; nothing saved | Pass |
+| TC-NFR-12-3 | NFR-12 | U | Lifecycle action and record save with an old version | `ConcurrentModificationException`, nothing changes | Pass |
+| TC-NFR-12-4 | NFR-12 | I | Supervisor holds with the version seen before the technician started | 409 `CONCURRENT_MODIFICATION` | Pass |
+
+**Frontend (F)**
+
+| Test file | Scenarios | Result |
+|-----------|-----------|--------|
+| `WorkOrderDetailPage.test.jsx` | Details, description, location and status history with Turkish values, users and reasons (FR-19, FR-32); one-tap start; completion blocked until findings, actions, note and parts are filled (FR-21); record with a part saved, then completed with the new version (FR-20, NFR-12); draft with "No parts used" before starting; hold needs a reason; supervisor sees the record read-only and closes after confirmation; reopen with reason shows who, when and why (FR-18); server error shown in Turkish; operator and other technician see no buttons | Pass |
+| `MyWorkOrdersPage.test.jsx` | Technician's active and finished work orders with "Gecikmiş" (FR-19, FR-24); "Ayrıntılar" opens the work order page; supervisor list starts with work waiting for a check; each list only for its role | Pass |
+| `workOrderUtils.test.js` | Buttons per role and status (FR-17 table); who edits the record; FR-21 check only when completing; invalid part; quantity with comma; audit values in Turkish and last reopen | Pass |

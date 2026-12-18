@@ -17,6 +17,9 @@ public interface WorkOrderRepository extends JpaRepository<WorkOrder, Long>, Jpa
     /** Open workload of a technician, shown on the assignment screen (FR-14). */
     long countByAssignedTechnicianIdAndStatusIn(Long technicianId, Collection<WorkOrderStatus> statuses);
 
+    /** Number of work orders in the given statuses (used by the demo data of module 4). */
+    long countByStatusIn(Collection<WorkOrderStatus> statuses);
+
     /** Newest work orders of an equipment, for "last 4 work orders on the same equipment" (FR-19). */
     List<WorkOrder> findTop5ByEquipmentIdOrderByCreatedAtDescIdDesc(Long equipmentId);
 

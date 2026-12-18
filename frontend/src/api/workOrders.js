@@ -1,6 +1,6 @@
 import client from './client';
 
-// Work order endpoints of module 3: fault reporting, lists, review and assignment
+// Work order endpoints. Module 3: fault reporting, lists, review and assignment
 // (FR-7 to FR-16, FR-26). Changes send the version the user saw (NFR-12).
 
 /** report: { equipmentId, title, description, impact, safetyRisk }, photo: File | null (FR-7, FR-8). */
@@ -62,5 +62,39 @@ export async function changePriority(id, body) {
 /** body: { reason, version } (FR-16) */
 export async function rejectWorkOrder(id, body) {
   const { data } = await client.post(`/work-orders/${id}/reject`, body);
+  return data;
+}
+
+// Module 4: work order lifecycle, work record and audit history (FR-17 to FR-21, FR-32).
+
+/** Lifecycle action paths of the API (SDD Section 2.6). */
+export const LIFECYCLE_PATHS = {
+  start: 'start',
+  hold: 'hold',
+  resume: 'resume',
+  complete: 'complete',
+  close: 'close',
+  sendBack: 'send-back',
+  reopen: 'reopen',
+};
+
+/** action: a key of LIFECYCLE_PATHS; body: { reason, version } (reason only for hold, sendBack, reopen). */
+export async function changeStatus(id, action, body) {
+  const { data } = await client.post(`/work-orders/${id}/${LIFECYCLE_PATHS[action]}`, body);
+  return data;
+}
+
+/**
+ * record: { findings, actionsTaken, completionNote, noPartsUsed, parts: [{ name, code, quantity, unit }], version }
+ * Returns the updated work order detail (FR-20).
+ */
+export async function saveWorkRecord(id, record) {
+  const { data } = await client.put(`/work-orders/${id}/work-record`, record);
+  return data;
+}
+
+/** [{ id, action, timestamp, userName, userRole, oldValue, newValue, reason }], oldest first (FR-32). */
+export async function getHistory(id) {
+  const { data } = await client.get(`/work-orders/${id}/history`);
   return data;
 }

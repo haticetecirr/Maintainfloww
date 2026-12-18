@@ -27,15 +27,19 @@ import com.maintainflow.workorder.dto.CommentRequest;
 import com.maintainflow.workorder.dto.CommentResponse;
 import com.maintainflow.workorder.dto.FaultReportRequest;
 import com.maintainflow.workorder.dto.PriorityChangeRequest;
+import com.maintainflow.workorder.WorkOrderService.LifecycleAction;
 import com.maintainflow.workorder.dto.RejectRequest;
+import com.maintainflow.workorder.dto.StatusChangeRequest;
 import com.maintainflow.workorder.dto.WorkOrderDetailResponse;
 import com.maintainflow.workorder.dto.WorkOrderSummary;
+import com.maintainflow.workorder.dto.WorkRecordRequest;
 
 import jakarta.validation.Valid;
 
 /**
- * Work order endpoints of module 3 (SDD Section 2.6): fault reporting (UC-5), own reports (UC-6),
- * review, priority and assignment (UC-7, UC-8). Module 4 adds the lifecycle actions here.
+ * Work order endpoints (SDD Section 2.6). Module 3: fault reporting (UC-5), own reports (UC-6),
+ * review, priority and assignment (UC-7, UC-8). Module 4: lifecycle actions and work record
+ * (UC-9, UC-10); the audit history is in {@code AuditLogController}.
  * There is no DELETE endpoint: reports are rejected, never deleted (FR-16, NFR-11).
  */
 @RestController
@@ -111,5 +115,63 @@ public class WorkOrderController {
     @PreAuthorize("hasRole('SUPERVISOR')")
     public WorkOrderSummary reject(@PathVariable Long id, @Valid @RequestBody RejectRequest request) {
         return workOrderService.reject(id, request);
+    }
+
+    // ---------------------------------------------------------------- module 4: lifecycle (FR-17 to FR-21)
+
+    /** Assigned → In Progress, one tap by the assigned technician (FR-17). */
+    @PostMapping("/{id}/start")
+    @PreAuthorize("hasRole('TECHNICIAN')")
+    public WorkOrderSummary start(@PathVariable Long id, @Valid @RequestBody StatusChangeRequest request) {
+        return workOrderService.changeStatus(id, LifecycleAction.START, request);
+    }
+
+    /** In Progress → On Hold with a reason, by the assigned technician or a supervisor (FR-17). */
+    @PostMapping("/{id}/hold")
+    @PreAuthorize("hasAnyRole('TECHNICIAN','SUPERVISOR')")
+    public WorkOrderSummary hold(@PathVariable Long id, @Valid @RequestBody StatusChangeRequest request) {
+        return workOrderService.changeStatus(id, LifecycleAction.HOLD, request);
+    }
+
+    /** On Hold → In Progress by the assigned technician (FR-17). */
+    @PostMapping("/{id}/resume")
+    @PreAuthorize("hasRole('TECHNICIAN')")
+    public WorkOrderSummary resume(@PathVariable Long id, @Valid @RequestBody StatusChangeRequest request) {
+        return workOrderService.changeStatus(id, LifecycleAction.RESUME, request);
+    }
+
+    /** In Progress → Completed by the assigned technician when the work record is complete (FR-21). */
+    @PostMapping("/{id}/complete")
+    @PreAuthorize("hasRole('TECHNICIAN')")
+    public WorkOrderSummary complete(@PathVariable Long id, @Valid @RequestBody StatusChangeRequest request) {
+        return workOrderService.changeStatus(id, LifecycleAction.COMPLETE, request);
+    }
+
+    /** Completed → Closed after the supervisor checked the work (FR-17). */
+    @PostMapping("/{id}/close")
+    @PreAuthorize("hasRole('SUPERVISOR')")
+    public WorkOrderSummary close(@PathVariable Long id, @Valid @RequestBody StatusChangeRequest request) {
+        return workOrderService.changeStatus(id, LifecycleAction.CLOSE, request);
+    }
+
+    /** Completed → In Progress with a reason: the problem continues (FR-17). */
+    @PostMapping("/{id}/send-back")
+    @PreAuthorize("hasRole('SUPERVISOR')")
+    public WorkOrderSummary sendBack(@PathVariable Long id, @Valid @RequestBody StatusChangeRequest request) {
+        return workOrderService.changeStatus(id, LifecycleAction.SEND_BACK, request);
+    }
+
+    /** Closed → Assigned to the same technician with a reason (FR-18). */
+    @PostMapping("/{id}/reopen")
+    @PreAuthorize("hasRole('SUPERVISOR')")
+    public WorkOrderSummary reopen(@PathVariable Long id, @Valid @RequestBody StatusChangeRequest request) {
+        return workOrderService.changeStatus(id, LifecycleAction.REOPEN, request);
+    }
+
+    /** Save findings, actions taken, parts and completion note; possible at any time before completion (FR-20). */
+    @PutMapping("/{id}/work-record")
+    @PreAuthorize("hasRole('TECHNICIAN')")
+    public WorkOrderDetailResponse saveWorkRecord(@PathVariable Long id, @Valid @RequestBody WorkRecordRequest request) {
+        return workOrderService.saveWorkRecord(id, request);
     }
 }

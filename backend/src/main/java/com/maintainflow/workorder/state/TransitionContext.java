@@ -19,7 +19,7 @@ public record TransitionContext(WorkOrder workOrder, User actor, String reason, 
         return new TransitionContext(workOrder, actor, reason, null);
     }
 
-    /** A reason is mandatory for rejecting, reassigning and putting on hold (FR-15, FR-16). */
+    /** A reason is mandatory for rejecting, reassigning, holding, sending back and reopening (FR-15 to FR-18). */
     public String requireReason() {
         if (reason == null || reason.isBlank()) {
             throw new ValidationException("reason", "NotBlank", "A reason is required");
@@ -32,6 +32,21 @@ public record TransitionContext(WorkOrder workOrder, User actor, String reason, 
             throw new ValidationException("technicianId", "NotNull", "A technician must be selected");
         }
         return technician;
+    }
+
+    /** Only the technician assigned to the work order may do this: start, resume, complete (SRS Section 4). */
+    public void requireAssignedTechnician() {
+        User assigned = workOrder.getAssignedTechnician();
+        if (assigned == null || !Objects.equals(assigned.getId(), actor.getId())) {
+            throw new ForbiddenException("Only the assigned technician may do this");
+        }
+    }
+
+    /** Only a supervisor may do this: close, send back, reopen (SRS Section 4). */
+    public void requireSupervisor() {
+        if (actor.getRole() != Role.SUPERVISOR) {
+            throw new ForbiddenException("Only a supervisor may do this");
+        }
     }
 
     /** Only the assigned technician or a supervisor may do this (SRS Section 4). */

@@ -273,3 +273,31 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 @media (min-width: 769px) {
   .table td.actions-cell { min-width: 300px; }
 }
+
+/* Module 4: work order page, work record and history (FR-17 to FR-21, FR-32) */
+.card + .card { margin-top: 1rem; }
+.alert-warning { background: #fff7ed; color: #9a3412; border: 1px solid #fed7aa; }
+.action-bar { display: flex; flex-wrap: wrap; gap: 0.75rem; margin: 0 0 1rem; }
+.action-bar .btn { min-width: 160px; }
+.parts { border: 1px solid var(--color-border); border-radius: var(--radius); padding: 0.75rem; margin: 0 0 1rem; }
+.parts legend { font-weight: 600; padding: 0 0.25rem; }
+.part-row { display: grid; grid-template-columns: 2fr 1.2fr 0.8fr 0.8fr auto; gap: 0.5rem; margin-bottom: 0.5rem; }
+.part-row input { min-height: var(--touch); padding: 0 0.6rem; border: 1px solid var(--color-border); border-radius: var(--radius); font: inherit; min-width: 0; }
+.parts-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; }
+.timeline { list-style: none; margin: 0; padding: 0 0 0 1rem; border-left: 3px solid var(--color-border); }
+.timeline li { position: relative; padding: 0 0 1rem 0.75rem; }
+.timeline li::before {
+  content: '';
+  position: absolute;
+  left: -1.45rem;
+  top: 0.3rem;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  background: var(--color-primary);
+}
+.timeline-reason { margin-top: 0.2rem; white-space: pre-wrap; }
+@media (max-width: 768px) {
+  .part-row { grid-template-columns: 1fr 1fr; }
+  .action-bar .btn { flex: 1 1 100%; }
+}
