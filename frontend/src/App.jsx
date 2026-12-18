@@ -2,8 +2,6 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './auth/AuthContext';
 import RequireAuth from './auth/RequireAuth';
 import Layout from './components/Layout';
-import { tr } from './i18n/tr';
-import ComingSoonPage from './pages/ComingSoonPage';
 import EquipmentDetailPage from './pages/equipment/EquipmentDetailPage';
 import EquipmentListPage from './pages/equipment/EquipmentListPage';
 import MyReportsPage from './pages/faults/MyReportsPage';
@@ -11,13 +9,15 @@ import ReportFaultPage from './pages/faults/ReportFaultPage';
 import ReviewQueuePage from './pages/faults/ReviewQueuePage';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
+import PlannedMaintenancePage from './pages/maintenance/PlannedMaintenancePage';
 import NotFoundPage from './pages/NotFoundPage';
+import NotificationsPage from './pages/notifications/NotificationsPage';
 import UsersPage from './pages/users/UsersPage';
 import MyWorkOrdersPage from './pages/workorders/MyWorkOrdersPage';
 import WorkOrderDetailPage from './pages/workorders/WorkOrderDetailPage';
 import WorkOrdersPage from './pages/workorders/WorkOrdersPage';
 
-// Routes of the application. Each module replaces its ComingSoonPage with its own page.
+// Routes of the application. Every module has replaced its ComingSoonPage with its own page.
 export function AppRoutes() {
   return (
     <Routes>
@@ -50,8 +50,9 @@ export function AppRoutes() {
           </Route>
 
           {/* Module 5: planned maintenance, notifications and dashboard */}
-          <Route path="postponed" element={<ComingSoonPage title={tr.menu.postponed} />} />
-          <Route path="notifications" element={<ComingSoonPage title={tr.menu.notifications} />} />
+          {/* The dashboard is on the home page (HomePage). */}
+          <Route path="postponed" element={<PlannedMaintenancePage />} />
+          <Route path="notifications" element={<NotificationsPage />} />
 
           {/* Module 1: user management */}
           <Route element={<RequireAuth roles={['SUPERVISOR']} />}>

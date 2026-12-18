@@ -301,3 +301,38 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
   .part-row { grid-template-columns: 1fr 1fr; }
   .action-bar .btn { flex: 1 1 100%; }
 }
+
+/* ---------- Module 5: dashboard, notifications, planned maintenance ---------- */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+.stat { display: flex; flex-direction: column; gap: 0.25rem; padding: 1rem; }
+.stat-value { font-size: 2rem; font-weight: 700; line-height: 1; }
+.stat-label { color: var(--color-muted); font-weight: 600; }
+.stat-alert { border-left: 6px solid var(--color-danger); }
+.stat-alert .stat-value { color: var(--color-danger); }
+.dashboard-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 1rem; }
+.dashboard-panel h2 { font-size: 1.05rem; margin-bottom: 0.75rem; }
+.plain-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.table.compact th, .table.compact td { padding: 0.5rem; }
+.small { font-size: 0.85rem; }
+
+.bell {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  min-width: var(--touch); min-height: var(--touch); border-radius: var(--radius);
+  text-decoration: none; font-size: 1.3rem; color: inherit;
+}
+.bell:hover { background: rgba(255, 255, 255, 0.15); }
+.bell-count {
+  position: absolute; top: 2px; right: 0; min-width: 22px; padding: 0 6px; border-radius: 11px;
+  background: var(--color-danger); color: #fff; font-size: 0.8rem; font-weight: 700; line-height: 22px; text-align: center;
+}
+
+.notification-list { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 0.6rem; }
+.notification {
+  width: 100%; display: flex; flex-direction: column; align-items: flex-start; gap: 0.3rem; text-align: left;
+  font: inherit; color: inherit; cursor: pointer; min-height: var(--touch); border: 1px solid var(--color-border);
+}
+.notification .badge-row { margin: 0; }
+.notification.unread { border-left: 6px solid var(--color-primary); background: #eff6ff; }
+.notification.unread strong { font-weight: 800; }
+.notification.urgent { border-left-color: var(--color-danger); }
+.notification:hover { outline: 2px solid var(--color-primary); }
