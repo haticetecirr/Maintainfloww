@@ -103,6 +103,114 @@ export const tr = {
     ELECTRICAL: 'Elektrik',
   },
 
+  // Module 2: equipment register (FR-3 to FR-6, FR-28, FR-31)
+  equipment: {
+    title: 'Ekipmanlar',
+    add: 'Yeni ekipman',
+    createTitle: 'Yeni ekipman',
+    editTitle: 'Ekipmanı düzenle',
+    code: 'Kod',
+    name: 'Ad',
+    category: 'Kategori',
+    location: 'Konum',
+    brand: 'Marka',
+    model: 'Model',
+    serialNumber: 'Seri no',
+    criticality: 'Kritiklik',
+    interval: 'Bakım aralığı (gün)',
+    lastMaintenance: 'Son bakım',
+    nextMaintenance: 'Sonraki bakım',
+    status: 'Durum',
+    codeHint: 'Örnek: CNC-01. Harf, rakam ve tire kullanılabilir.',
+    nextHint: 'Boş bırakırsanız son bakım + bakım aralığı olarak hesaplanır.',
+    statusHint: 'Durum, iş emirlerine göre sistem tarafından otomatik belirlenir.',
+    search: 'Kod veya ad ara',
+    allCategories: 'Tüm kategoriler',
+    allStatuses: 'Tüm durumlar',
+    showInactive: 'Pasif ekipmanları göster',
+    active: 'Aktif',
+    inactive: 'Pasif',
+    deactivate: 'Pasife al',
+    deactivateConfirm: (code) =>
+      `${code} pasife alınsın mı? Yeni arıza bildirimlerinde görünmez, geçmişi silinmez.`,
+    created: 'Ekipman oluşturuldu.',
+    updated: 'Ekipman güncellendi.',
+    deactivated: 'Ekipman pasife alındı.',
+    empty: 'Aramanıza uyan ekipman yok.',
+    overdue: 'Gecikmiş',
+    repeatedFailure: 'Sık arıza',
+    repeatedFailureText: (count, days) =>
+      `Bu ekipmanda son ${days} günde ${count} arıza kaydı var. Kök neden incelemesi önerilir.`,
+    faultCount: (count) => `Son 90 günde ${count} arıza`,
+    back: 'Ekipman listesine dön',
+    details: 'Ekipman bilgileri',
+    openWorkOrders: 'Açık iş emirleri',
+    workOrder: 'İş emri',
+    noOpenWorkOrders: 'Açık iş emri yok.',
+    history: 'Geçmiş (arızalar, bakımlar, bulgular ve parçalar)',
+    noHistory: 'Henüz tamamlanmış iş emri yok.',
+    plannedMaintenance: 'Planlı bakım',
+    reportedBy: 'Bildiren',
+    technician: 'Teknisyen',
+    createdAt: 'Açılış',
+    plannedDate: 'Planlanan tarih',
+    completedAt: 'Tamamlanma',
+    closedAt: 'Kapanış',
+    findings: 'Bulgular',
+    actionsTaken: 'Yapılan işlem',
+    parts: 'Kullanılan parçalar',
+    noParts: 'Parça kullanılmadı',
+    impact: 'Üretime etkisi',
+  },
+
+  categories: {
+    CNC: 'CNC tezgâhı',
+    PRESS: 'Pres',
+    WELDING_ROBOT: 'Kaynak robotu',
+    COMPRESSOR: 'Kompresör',
+    CONVEYOR: 'Konveyör',
+    AUXILIARY: 'Yardımcı ünite',
+  },
+
+  criticality: {
+    CRITICAL: 'Kritik',
+    NORMAL: 'Normal',
+  },
+
+  equipmentStatus: {
+    RUNNING: 'Çalışıyor',
+    UNDER_MAINTENANCE: 'Bakımda',
+    OUT_OF_ORDER: 'Arızalı',
+  },
+
+  workOrderTypes: {
+    FAULT: 'Arıza',
+    PLANNED: 'Planlı bakım',
+  },
+
+  workOrderStatus: {
+    OPEN: 'Açık',
+    ASSIGNED: 'Atandı',
+    IN_PROGRESS: 'Devam ediyor',
+    ON_HOLD: 'Beklemede',
+    COMPLETED: 'Tamamlandı',
+    CLOSED: 'Kapatıldı',
+    REJECTED: 'Reddedildi',
+  },
+
+  priorities: {
+    URGENT: 'Acil',
+    HIGH: 'Yüksek',
+    MEDIUM: 'Orta',
+    LOW: 'Düşük',
+  },
+
+  impacts: {
+    NO_IMPACT: 'Etkisi yok',
+    SLOWED: 'Yavaşladı',
+    STOPPED: 'Üretim durdu',
+  },
+
   // API error codes (SDD Section 2.7) mapped to Turkish messages.
   errors: {
     VALIDATION_ERROR: 'Lütfen girdiğiniz bilgileri kontrol edin.',
@@ -126,6 +234,11 @@ export const tr = {
     Duplicate: 'Bu değer zaten kullanılıyor.',
     OwnRole: 'Kendi rolünüzü değiştiremezsiniz.',
     OpenWorkOrders: 'Teknisyenin açık iş emirleri var. Önce başka teknisyene atayın.',
+    EquipmentOpenWorkOrders: 'Ekipmanın açık iş emirleri var. Önce kapatılmaları veya reddedilmeleri gerekir.',
+    Positive: 'Sıfırdan büyük olmalıdır.',
+    Max: 'Değer çok büyük.',
+    BeforeLast: 'Sonraki bakım, son bakımdan sonra olmalıdır.',
+    FutureDate: 'Son bakım tarihi ileri bir tarih olamaz.',
     default: 'Geçersiz değer.',
   },
 };
