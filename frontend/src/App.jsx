@@ -13,6 +13,9 @@ import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
 import UsersPage from './pages/users/UsersPage';
+import MyWorkOrdersPage from './pages/workorders/MyWorkOrdersPage';
+import WorkOrderDetailPage from './pages/workorders/WorkOrderDetailPage';
+import WorkOrdersPage from './pages/workorders/WorkOrdersPage';
 
 // Routes of the application. Each module replaces its ComingSoonPage with its own page.
 export function AppRoutes() {
@@ -38,8 +41,12 @@ export function AppRoutes() {
           </Route>
 
           {/* Module 4: work order lifecycle and audit log */}
+          <Route path="work-orders/:id" element={<WorkOrderDetailPage />} />
           <Route element={<RequireAuth roles={['TECHNICIAN']} />}>
-            <Route path="my-work-orders" element={<ComingSoonPage title={tr.menu.myWorkOrders} />} />
+            <Route path="my-work-orders" element={<MyWorkOrdersPage />} />
+          </Route>
+          <Route element={<RequireAuth roles={['SUPERVISOR']} />}>
+            <Route path="work-orders" element={<WorkOrdersPage />} />
           </Route>
 
           {/* Module 5: planned maintenance, notifications and dashboard */}
