@@ -30,3 +30,7 @@ app:
   seed:
     # Loads demo users when the users table is empty (SRS Section 9).
     enabled: ${APP_SEED_ENABLED:true}
+  scheduler:
+    # Daily planned maintenance job (FR-23, FR-24): every day at 06:00 and once at start-up.
+    enabled: ${APP_SCHEDULER_ENABLED:true}
+    cron: "0 0 6 * * *"
