@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.core.io.Resource;
@@ -28,21 +29,27 @@ import com.maintainflow.user.UserRepository;
 import com.maintainflow.workorder.dto.AssignRequest;
 import com.maintainflow.workorder.dto.CommentResponse;
 import com.maintainflow.workorder.dto.FaultReportRequest;
+import com.maintainflow.workorder.dto.PartRequest;
 import com.maintainflow.workorder.dto.PmConflictDetails;
 import com.maintainflow.workorder.dto.PriorityChangeRequest;
 import com.maintainflow.workorder.dto.RejectRequest;
+import com.maintainflow.workorder.dto.StatusChangeRequest;
 import com.maintainflow.workorder.dto.WorkOrderDetailResponse;
 import com.maintainflow.workorder.dto.WorkOrderSummary;
+import com.maintainflow.workorder.dto.WorkRecordRequest;
+import com.maintainflow.workorder.dto.WorkRecordResponse;
 import com.maintainflow.workorder.event.WorkOrderEvent;
 import com.maintainflow.workorder.event.WorkOrderEventType;
 import com.maintainflow.workorder.factory.FaultReportCommand;
 import com.maintainflow.workorder.factory.WorkOrderFactory;
 import com.maintainflow.workorder.priority.PriorityStrategy;
 import com.maintainflow.workorder.state.TransitionContext;
+import com.maintainflow.workorder.state.WorkOrderState;
 import com.maintainflow.workorder.state.WorkOrderStateRegistry;
 
 /**
  * Module 3: fault reporting, review, priority and assignment (UC-5 to UC-8, FR-7 to FR-16, FR-26).
+ * Module 4: work order lifecycle and work record (UC-9, UC-10, FR-17 to FR-21).
  * <p>
  * Status rules live in the state classes (State), the priority rules in {@link PriorityStrategy}
  * (Strategy) and creation in {@link WorkOrderFactory} (Factory). After every change the service
@@ -163,7 +170,7 @@ public class WorkOrderService {
                     wo.getEquipment().getCriticality());
         }
         return new WorkOrderDetailResponse(WorkOrderSummary.from(wo, now), description, hasPhoto, suggested,
-                comments, recent);
+                comments, recent, WorkRecordResponse.from(wo));
     }
 
     /** The photo of a fault report (FR-8). */
@@ -272,6 +279,76 @@ public class WorkOrderService {
         events.publishEvent(new WorkOrderEvent(WorkOrderEventType.STATUS_CHANGED, wo, actor, old,
                 wo.getStatus(), request.reason().trim()));
         return WorkOrderSummary.from(wo, LocalDateTime.now());
+    }
+
+    // ---------------------------------------------------------------- lifecycle (UC-9, UC-10)
+
+    /**
+     * The lifecycle actions of FR-17. Each one is carried out by the state class of the current
+     * status (State pattern); the service never checks the status itself. Who may do it and which
+     * reason is needed are checked in the state classes too.
+     */
+    public enum LifecycleAction {
+        START(WorkOrderState::start),
+        HOLD(WorkOrderState::hold),
+        RESUME(WorkOrderState::resume),
+        COMPLETE(WorkOrderState::complete),
+        CLOSE(WorkOrderState::close),
+        SEND_BACK(WorkOrderState::sendBack),
+        REOPEN(WorkOrderState::reopen);
+
+        private final BiConsumer<WorkOrderState, TransitionContext> transition;
+
+        LifecycleAction(BiConsumer<WorkOrderState, TransitionContext> transition) {
+            this.transition = transition;
+        }
+    }
+
+    /**
+     * FR-17, FR-18, FR-21: changes the status with one lifecycle action and publishes the event
+     * (Observer): {@code REOPENED} for a reopen, {@code STATUS_CHANGED} for all others. The audit
+     * log, notifications and equipment status react to it in the same transaction.
+     * A reopened work order gets a new target date from its priority, counted from now (FR-13).
+     */
+    public WorkOrderSummary changeStatus(Long id, LifecycleAction action, StatusChangeRequest request) {
+        WorkOrder wo = getForUpdate(id, request.version());
+        User actor = currentUser.get();
+        WorkOrderStatus old = wo.getStatus();
+        String reason = request.reason() == null || request.reason().isBlank() ? null : request.reason().trim();
+
+        action.transition.accept(states.stateOf(old), TransitionContext.of(wo, actor, reason));
+
+        if (action == LifecycleAction.REOPEN) {
+            wo.setTargetDate(priorityStrategy.targetDate(wo.getPriority(), LocalDateTime.now()));
+            wo.setOverdueNotified(false);
+        }
+        WorkOrderEventType type = action == LifecycleAction.REOPEN
+                ? WorkOrderEventType.REOPENED : WorkOrderEventType.STATUS_CHANGED;
+        events.publishEvent(new WorkOrderEvent(type, wo, actor, old, wo.getStatus(), reason));
+        workOrderRepository.flush();
+        return WorkOrderSummary.from(wo, LocalDateTime.now());
+    }
+
+    /**
+     * FR-20: the assigned technician saves findings, actions taken, parts and the completion note.
+     * Notes can be saved at any time before completion (Assigned, In Progress or On Hold).
+     * Saving is not a status change, so no event is published.
+     */
+    public WorkOrderDetailResponse saveWorkRecord(Long id, WorkRecordRequest request) {
+        WorkOrder wo = getForUpdate(id, request.version());
+        User actor = currentUser.get();
+        User assigned = wo.getAssignedTechnician();
+        if (assigned == null || !Objects.equals(assigned.getId(), actor.getId())) {
+            throw new ForbiddenException("Only the assigned technician can record the work");
+        }
+        if (wo.getStatus() != WorkOrderStatus.ASSIGNED && wo.getStatus() != WorkOrderStatus.IN_PROGRESS
+                && wo.getStatus() != WorkOrderStatus.ON_HOLD) {
+            throw new InvalidTransitionException("The work record can be changed only before completion");
+        }
+        wo.updateWorkRecord(request.findings(), request.actionsTaken(), request.completionNote(),
+                request.noPartsUsed(), request.partsOrEmpty().stream().map(PartRequest::toPartUsage).toList());
+        workOrderRepository.flush();
+        return getDetail(id);
     }
 
     // ---------------------------------------------------------------- helpers
