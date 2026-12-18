@@ -270,3 +270,54 @@ Result of the last run: backend 40 new tests (197 in total), 0 failures; fronten
 | `WorkOrderDetailPage.test.jsx` | Details, description, location and status history with Turkish values, users and reasons (FR-19, FR-32); one-tap start; completion blocked until findings, actions, note and parts are filled (FR-21); record with a part saved, then completed with the new version (FR-20, NFR-12); draft with "No parts used" before starting; hold needs a reason; supervisor sees the record read-only and closes after confirmation; reopen with reason shows who, when and why (FR-18); server error shown in Turkish; operator and other technician see no buttons | Pass |
 | `MyWorkOrdersPage.test.jsx` | Technician's active and finished work orders with "Gecikmiş" (FR-19, FR-24); "Ayrıntılar" opens the work order page; supervisor list starts with work waiting for a check; each list only for its role | Pass |
 | `workOrderUtils.test.js` | Buttons per role and status (FR-17 table); who edits the record; FR-21 check only when completing; invalid part; quantity with comma; audit values in Turkish and last reopen | Pass |
+
+## Module 5 – Planned maintenance, notifications and dashboard (Arda)
+
+Result of the last run: backend 50 new tests (247 in total), 0 failures; frontend 21 new tests (103 in total), 0 failures.
+
+| Test case | Req. | Type | Scenario | Expected result | Result |
+|-----------|------|------|----------|-----------------|--------|
+| TC-FR-23-1 | FR-23 | U | Daily job on 18.12 | Asks for equipment due until 25.12 (7 days ahead) | Pass |
+| TC-FR-23-2 | FR-23 | U | One equipment due | Planned work order Open, Medium, planned date = next maintenance date, target 23:59; `CREATED` event without actor | Pass |
+| TC-FR-23-3 | FR-23 | U | Nothing due | Nothing saved, no event | Pass |
+| TC-FR-23-4 | FR-23 | I | Equipment due in 7 days and in 8 days; job runs twice | One Open planned work order for the first, none for the second | Pass |
+| TC-FR-23-5 | FR-23 | I | Planned work order created by the job | Supervisor gets `PM_CREATED`; history shows `CREATED` by the system | Pass |
+| TC-FR-23-6 | FR-23 | I | Inactive equipment due | No planned work order | Pass |
+| TC-FR-23-7 | FR-23 | F | Supervisor assigns a planned work order from "Atama bekleyenler" | Assign request with technician and version; success message | Pass |
+| TC-FR-24-1 | FR-24 | U | Overdue job | Flag set, `TARGET_DATE_PASSED` event without actor; only pending statuses asked | Pass |
+| TC-FR-24-2 | FR-24 | I | Overdue planned work order; job runs twice | One `TARGET_DATE_PASSED` for the technician and for the supervisor; `overdue` true in lists; not in the audit log | Pass |
+| TC-FR-25-1 | FR-25 | U | Planned work order completed today, interval 90 | Last = today, next = today + 90 | Pass |
+| TC-FR-25-2 | FR-25 | U | Listener with other status changes, other events and a completed fault | Dates not touched | Pass |
+| TC-FR-25-3 | FR-25 | I | Assign, start, record, complete a planned work order through the API | Machine Under Maintenance while in progress; then dates updated, Running; supervisors get `COMPLETED`; not postponed any more | Pass |
+| TC-FR-27-1 | FR-27 | U | Supervisor sets a new date with reason | New planned and target date, original kept, overdue flag reset, `PLANNED_DATE_CHANGED` event with old/new date and trimmed reason | Pass |
+| TC-FR-27-2 | FR-27 | U | Today as new date, blank reason | Allowed, reason null | Pass |
+| TC-FR-27-3 | FR-27 | U | Past date / same date / fault work order / Completed or Closed | `PastDate` / `SameDate` / `NotPlanned` / `InvalidTransitionException`; no event | Pass |
+| TC-FR-27-4 | FR-27 | I | Late planned work order in the postponed list (operator) | Listed with original date, days late and overdue | Pass |
+| TC-FR-27-5 | FR-27 | I | New date by technician, past date, empty date, old version, then valid | 403, 400 `PastDate`, 400, 409, 200; leaves the list; history has old/new date and reason | Pass |
+| TC-FR-27-6 | FR-27 | I | New date for a fault work order | 400 `NotPlanned` | Pass |
+| TC-FR-27-7 | FR-26, FR-27 | I | Planned work in progress interrupted by an urgent fault (confirmed) | Not postponed before; then On Hold, postponed, linked to the urgent work order | Pass |
+| TC-FR-27-8 | FR-27 | F | Postponed list | Original and new date, "3 gün gecikti", "Gecikmiş", link to the urgent work order | Pass |
+| TC-FR-27-9 | FR-27 | F | Supervisor sets a new date: empty, past, valid; server `SameDate` | Turkish errors; request with date, reason and version; list reloaded | Pass |
+| TC-FR-29-1 | FR-29 | U | Each row of the FR-29 table (new fault, planned created, assigned, reassigned, priority, completed, closed, rejected, reopened, target date passed) | Exactly the listed recipients and types | Pass |
+| TC-FR-29-2 | FR-29 | U | Urgent / not urgent new fault | `urgent` true / false | Pass |
+| TC-FR-29-3 | FR-29 | U | Own action, inactive user, unassigned priority change, closed planned work order, date change | Nobody notified | Pass |
+| TC-FR-29-4 | FR-29 | I | Operator reports a Stopped fault | Supervisor gets `NEW_FAULT`, urgent, unread, with title and equipment; operator gets nothing | Pass |
+| TC-FR-29-5 | FR-29 | I | Assign to tech1, reassign to tech2 | tech1 `ASSIGNED` then `UNASSIGNED`, tech2 `ASSIGNED`; nothing about other work | Pass |
+| TC-FR-29-6 | FR-29 | I | Supervisor rejects a report | Operator gets `REJECTED` | Pass |
+| TC-FR-29-7 | FR-29 | I | Mark someone else's notification, own one, then all | 404 and unchanged; read, count − 1; count 0 | Pass |
+| TC-FR-29-8 | FR-29 | I | DELETE on notifications; no token | 405; 401 | Pass |
+| TC-FR-29-9 | FR-29 | F | Notifications page and bell | Turkish texts, unread and urgent highlighted; opening marks read and shows the work order; mark all; bell count polled every 30 s | Pass |
+| TC-FR-30-1 | FR-30 | U | Figures and dates | Open/overdue use pending statuses; planned due from today to today + 7; workload rows mapped | Pass |
+| TC-FR-30-2 | FR-30 | I | Add a stopped fault, an overdue fault, reopened, On Hold, planned due, planned late, planned done | Open + 6, overdue + 2, each item in its list, completed one in none; workload 1 and 0 | Pass |
+| TC-FR-30-3 | FR-30, FR-31 | I | Critical machine with 2 faults | In `repeatedFailures` | Pass |
+| TC-FR-30-4 | FR-30 | I | Every role / no token | 200 / 401 | Pass |
+| TC-FR-30-5 | FR-30 | F | Dashboard on the home page | Tiles with values, red tiles when > 0, links to equipment and work orders, workload with zero, error message | Pass |
+
+**Frontend (F)**
+
+| Test file | Scenarios | Result |
+|-----------|-----------|--------|
+| `DashboardPage.test.jsx` | All figures of FR-30, red tiles, links, technician workload, welcome text kept, error shown | Pass |
+| `NotificationsPage.test.jsx` | Turkish list, unread/urgent highlight, open marks read, read-all, empty list, bell count and 30-second polling | Pass |
+| `PlannedMaintenancePage.test.jsx` | Postponed list, supervisor-only actions, new date with checks and server error, assign planned work, all planned work, empty list | Pass |
+| `maintenanceUtils.test.js` | Local date for the date input; rescheduled check | Pass |
