@@ -6,6 +6,9 @@ import { tr } from './i18n/tr';
 import ComingSoonPage from './pages/ComingSoonPage';
 import EquipmentDetailPage from './pages/equipment/EquipmentDetailPage';
 import EquipmentListPage from './pages/equipment/EquipmentListPage';
+import MyReportsPage from './pages/faults/MyReportsPage';
+import ReportFaultPage from './pages/faults/ReportFaultPage';
+import ReviewQueuePage from './pages/faults/ReviewQueuePage';
 import HomePage from './pages/HomePage';
 import LoginPage from './pages/LoginPage';
 import NotFoundPage from './pages/NotFoundPage';
@@ -26,12 +29,12 @@ export function AppRoutes() {
           <Route path="equipment/:id" element={<EquipmentDetailPage />} />
 
           {/* Module 3: fault reporting, priority and assignment */}
-          <Route path="faults/new" element={<ComingSoonPage title={tr.menu.reportFault} />} />
+          <Route path="faults/new" element={<ReportFaultPage />} />
           <Route element={<RequireAuth roles={['OPERATOR']} />}>
-            <Route path="my-reports" element={<ComingSoonPage title={tr.menu.myReports} />} />
+            <Route path="my-reports" element={<MyReportsPage />} />
           </Route>
           <Route element={<RequireAuth roles={['SUPERVISOR']} />}>
-            <Route path="review" element={<ComingSoonPage title={tr.menu.reviewQueue} />} />
+            <Route path="review" element={<ReviewQueuePage />} />
           </Route>
 
           {/* Module 4: work order lifecycle and audit log */}
