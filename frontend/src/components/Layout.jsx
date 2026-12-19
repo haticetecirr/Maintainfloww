@@ -3,6 +3,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { tr } from '../i18n/tr';
 import { menuFor } from './menu';
+import NotificationBell from './NotificationBell';
 
 // Page frame after login: header with user and logout, side menu on desktop,
 // collapsible menu on phones (NFR-6).
@@ -30,6 +31,7 @@ export default function Layout() {
         </button>
         <span className="brand">{tr.appName}</span>
         <div className="topbar-user">
+          <NotificationBell />
           <span className="user-name">
             {user.fullName} <small>· {tr.roles[user.role]}</small>
           </span>

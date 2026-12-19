@@ -54,6 +54,7 @@ cd frontend && npm test       # React component tests (Vitest + Testing Library)
 | `DB_USERNAME`, `DB_PASSWORD` | `maintainflow`                      | Database user |
 | `JWT_SECRET`           | development value                         | HS256 signing key, at least 32 characters. **Change it outside development.** |
 | `APP_SEED_ENABLED`     | `true`                                    | Create demo users on an empty database |
+| `APP_SCHEDULER_ENABLED` | `true`                                   | Daily planned maintenance job (06:00 and at start-up, FR-23, FR-24) |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:3000` | Frontend origins allowed during development |
 
 ## Local development (without Docker for the apps)
@@ -422,3 +423,90 @@ priority and target date (FR-19).
   `GET /api/work-orders?status=ON_HOLD`.
 - `PLANNED_DATE_CHANGED` events (FR-27) are written to the audit log automatically.
 
+## Module 5 – Planned maintenance, notifications and dashboard (Arda)
+
+**Requirements:** UC-11, UC-12 (postponed list), UC-13, UC-14, FR-22 to FR-25, FR-27, FR-29, FR-30, NFR-3, NFR-9, NFR-10, NFR-12.
+
+### Backend
+
+| Package | Classes | Purpose |
+|---------|---------|---------|
+| `maintenance` | `PlannedMaintenanceScheduler`, `PlannedMaintenanceService`, `PlannedMaintenanceRepository` | Daily job: planned work orders 7 days ahead (FR-23) and "target date passed" once (FR-24); postponed list and new planned date (FR-27) |
+| `maintenance` | `PlannedMaintenanceListener` | **Observer**: a completed planned work order updates the equipment's last and next maintenance dates (FR-22, FR-25) |
+| `maintenance` | `PlannedMaintenanceController`, `dto/PostponedMaintenanceItem`, `dto/PlannedDateRequest` | `GET /api/work-orders/postponed`, `PUT /api/work-orders/{id}/planned-date` |
+| `notification` | `Notification`, `NotificationType`, `NotificationRepository`, `NotificationListener`, `NotificationService`, `NotificationController`, `dto/NotificationResponse` | In-app notifications (FR-29); the listener is an **Observer** of `WorkOrderEvent` |
+| `dashboard` | `DashboardService`, `DashboardRepository`, `DashboardController`, `dto/*` | All figures of FR-30 with count and list queries |
+| `config` | `SchedulingConfig`, `MaintenanceDemoDataSeeder` | `@EnableScheduling`; 4 demo planned work orders (interrupted, overdue, in progress, completed) |
+
+**Endpoints**
+
+| Method and path | Roles | Purpose |
+|-----------------|-------|---------|
+| `GET /api/work-orders/postponed` | All | Planned work orders On Hold or past their planned date and not completed: `{ workOrder, originalPlannedDate, plannedDate, daysLate, interruptedById, interruptedByTitle }` (FR-26, FR-27) |
+| `PUT /api/work-orders/{id}/planned-date` | Supervisor | `{ plannedDate, reason, version }` new date, today or later (FR-27) |
+| `GET /api/notifications` | All (own only) | The newest 50 notifications of the logged-in user |
+| `GET /api/notifications/unread-count` | All (own only) | `{ count }`, polled every 30 seconds by the menu |
+| `POST /api/notifications/{nid}/read` | All (own only) | Mark one as read; someone else's notification returns 404 |
+| `POST /api/notifications/read-all` | All (own only) | Mark all as read |
+| `GET /api/dashboard` | All | `{ openWorkOrders, overdueWorkOrders, outOfOrderEquipment, repeatedFailures, plannedDueNext7Days, overduePlanned, reopened, onHold, technicianWorkload, generatedAt }` (FR-30, FR-31) |
+
+New planned work orders are listed with `GET /api/work-orders?type=PLANNED&status=OPEN` and assigned with the
+existing `POST /api/work-orders/{id}/assign` (module 3).
+
+**Rules**
+
+- **Daily job (FR-23, SDD 6.2):** every day at 06:00 and once at start-up. For each active equipment whose next
+  maintenance date is at most 7 days away and that has no active planned work order, it creates one through
+  `WorkOrderFactory.createPlannedWorkOrder` (status Open, priority Medium, target date = planned date 23:59) and
+  publishes `CREATED` with no actor (the system). Supervisors get a reminder and assign it. A second run creates nothing new.
+- **Overdue (FR-24):** `notifyOverdue` publishes `TARGET_DATE_PASSED` once for each pending work order (fault or
+  planned) whose target date has passed and sets `overdueNotified`. "Overdue" is not a status; lists and the
+  dashboard show it in red with the text "Gecikmiş".
+- **Maintenance dates (FR-22, FR-25):** when a planned work order reaches Completed, last maintenance date =
+  completion date and next = completion date + interval. Module 4 is not changed: the listener reacts to the
+  `STATUS_CHANGED` event.
+- **Postponed maintenance (FR-27):** On Hold (for example interrupted by an urgent fault, FR-26) or past the
+  planned date, until completed. The supervisor sets a new date (today or later, not the same date); the original
+  date is kept, the target date moves, the overdue flag is reset and `PLANNED_DATE_CHANGED` is written to the audit
+  log. Wrong date `400` (`PastDate`, `SameDate`, `NotPlanned`), completed or closed work order `409`, old version
+  `409 CONCURRENT_MODIFICATION`.
+- **Notifications (FR-29):** `NotificationListener` follows the SRS table:
+
+  | Event | Notified | Type |
+  |-------|----------|------|
+  | New fault reported (Urgent highlighted) | Supervisors | `NEW_FAULT` |
+  | Planned work order created by the daily job | Supervisors | `PM_CREATED` |
+  | Assigned | That technician | `ASSIGNED` |
+  | Reassigned | Previous technician / new technician | `UNASSIGNED` / `ASSIGNED` |
+  | Priority changed | Assigned technician | `PRIORITY_CHANGED` |
+  | Completed | Supervisors | `COMPLETED` |
+  | Closed or rejected | Reporting operator | `CLOSED` / `REJECTED` |
+  | Reopened | Assigned technician | `REOPENED` |
+  | Target date passed | Assigned technician and supervisors | `TARGET_DATE_PASSED` |
+
+  Nobody is notified about their own action and inactive users get nothing, so technicians only hear about their
+  own work orders. Notifications are never deleted (no DELETE endpoint); every query is filtered by the logged-in
+  user. The API also stores a short English `message`; the screen shows the Turkish text of the `type`.
+- **Dashboard (FR-30):** open = Open, Assigned, In Progress or On Hold; overdue = open with a passed target date;
+  Out of Order equipment (FR-28); repeated failures from module 2 (FR-31); planned work orders due today to 7 days
+  ahead; overdue planned work orders; reopened work orders not closed again; On Hold work orders; open work orders
+  (Assigned, In Progress, On Hold) per active technician, including technicians with none.
+
+### Frontend
+
+| Path | Purpose |
+|------|---------|
+| `src/api/dashboard.js`, `src/api/notifications.js`, `src/api/maintenance.js` | API calls of this module |
+| `src/pages/dashboard/Dashboard.jsx` | Shared dashboard on the home page: figure tiles (red when attention is needed), lists with links, technician workload |
+| `src/pages/HomePage.jsx` | Shows the dashboard under the shortcuts |
+| `src/pages/notifications/NotificationsPage.jsx` | Own notifications (`/notifications`): unread bold, Urgent in red; opening one marks it read and shows the work order; "Tümünü okundu say" |
+| `src/components/NotificationBell.jsx` | Bell with the unread count in the top bar, refreshed every 30 seconds |
+| `src/pages/maintenance/PlannedMaintenancePage.jsx` | `/postponed`: "Ertelenen bakımlar" with original and new date, delay and the urgent work order; "Atama bekleyenler" (supervisor assigns); "Tüm planlı bakımlar" |
+| `src/pages/maintenance/PlannedDateDialog.jsx`, `maintenanceUtils.js` | New planned date with client-side checks |
+
+### Demo data
+
+At start-up `MaintenanceDemoDataSeeder` adds PRS-05 (planned maintenance In Progress, interrupted by the urgent
+fault "Hidrolik hortum patladı" on PRS-06, so On Hold and postponed), KRB-05 (assigned, 3 days late, red),
+KMP-04 (In Progress, the compressor shows "Bakımda") and KNV-06 (completed, maintenance dates updated). The daily
+job then creates the Open planned work orders of the machines due within 7 days (for example CNC-08 and KRB-01).
